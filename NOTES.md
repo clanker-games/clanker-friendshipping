@@ -11,9 +11,16 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
-- The online world rests while nobody is on the server: the bots, and the money they earn for players who are away, wait for someone to join.
-
 ## Interface
+
+## Fixes
+
+# v0.2 · 2026-12-13
+
+## Gameplay
+
+- A build for Macs with Apple silicon, in the launcher and on the release page.
+- The online world rests while nobody is on the server: the bots, and the money they earn for players who are away, wait for someone to join.
 
 ## Fixes
 

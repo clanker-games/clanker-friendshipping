@@ -3,9 +3,9 @@
 # tag and each zip's SHA-256, which a launcher reads (A102), and NOTES.md, the
 # game's release notes, which the launcher and the games page show (A139). The
 # release's own text on GitHub is that tag's notes. Run it by hand from
-# the Actions tab to get the zips as artifacts without a release. macOS was left
-# out on 2026-11-29 to save Actions minutes; it is one matrix line to restore,
-# `{ os: macos-latest, what: native }`.
+# the Actions tab to get the zips as artifacts without a release. macOS on Apple silicon
+# is built since A154 of the engine, its bundle signed ad hoc by `cargo ship`;
+# Macs with Intel processors would be one more line, `{ os: macos-15-intel, what: native }`.
 #
 # The engine is checked out beside the game at the commit Cargo.toml pins in
 # [workspace.metadata.engine] rev, which `cargo ship pin` writes. That commit has
@@ -26,6 +26,7 @@ jobs:
         include:
           - { os: windows-latest, what: native }
           - { os: ubuntu-latest, what: native }
+          - { os: macos-latest, what: native }
           - { os: ubuntu-latest, what: web }
     runs-on: ${{ matrix.os }}
     steps:
