@@ -52,9 +52,9 @@ jobs:
           path: clanker-engine
           token: ${{ secrets.ENGINE_TOKEN || github.token }}
 
-      - name: The sound library, on Linux
+      - name: The sound and gamepad libraries, on Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
 
       - name: wasm-bindgen, the version the build uses
         if: matrix.what == 'web'
