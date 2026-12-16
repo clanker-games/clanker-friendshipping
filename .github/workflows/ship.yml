@@ -1,11 +1,19 @@
-# Builds the game for Windows, Linux and the browser, and on a tag v* attaches
-# the three zips to a GitHub release (A99 of the engine), with release.json, the
-# tag and each zip's SHA-256, which a launcher reads (A102), and NOTES.md, the
-# game's release notes, which the launcher and the games page show (A139). The
-# release's own text on GitHub is that tag's notes. Run it by hand from
-# the Actions tab to get the zips as artifacts without a release. macOS on Apple silicon
-# is built since A154 of the engine, its bundle signed ad hoc by `cargo ship`;
-# Macs with Intel processors would be one more line, `{ os: macos-15-intel, what: native }`.
+# Builds the game for Windows, Linux, macOS on Apple silicon and the browser, and
+# on a tag v* makes a GitHub release of the zips (A99 of the engine, macOS since
+# A154), with release.json, the tag and each zip's SHA-256, which a launcher reads
+# (A102), and NOTES.md, the game's release notes, which the launcher and the games
+# page show (A139). The release's own text on GitHub is that tag's notes. Run it
+# by hand from the Actions tab to get the zips as artifacts without a release.
+#
+# The Mac is apart from the rest (A163). GitHub's macOS runners are sometimes all
+# taken, and a job no runner takes for a while is cancelled ("not acquired by
+# Runner of type hosted"). So `release` waits only for Windows, Linux and the
+# browser, and `mac-release` adds the Mac's zip and its line in release.json to
+# that release once `mac` has built it. When `mac` fails, "Re-run failed jobs" on
+# the run builds it again and adds it then. A minute on a macOS runner counts as
+# ten of a private repository's free minutes, and as none of a public one's. Macs
+# with Intel processors are left out: they would be a second `mac` job on
+# `macos-15-intel`.
 #
 # The engine is checked out beside the game at the commit Cargo.toml pins in
 # [workspace.metadata.engine] rev, which `cargo ship pin` writes. That commit has
@@ -26,7 +34,6 @@ jobs:
         include:
           - { os: windows-latest, what: native }
           - { os: ubuntu-latest, what: native }
-          - { os: macos-latest, what: native }
           - { os: ubuntu-latest, what: web }
     runs-on: ${{ matrix.os }}
     steps:
@@ -74,6 +81,42 @@ jobs:
           name: ship-${{ matrix.os }}-${{ matrix.what }}
           path: game/out/ship/*.zip
 
+  # The Mac's build: the same steps as `build`'s for a native zip, in a job of
+  # its own so `release` does not wait for it.
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: game
+
+      - name: The engine commit the game pins
+        id: engine
+        shell: bash
+        run: |
+          rev=$(sed -n '/^\[workspace\.metadata\.engine\]/,/^\[/s/^rev = "\(.*\)"/\1/p' game/Cargo.toml)
+          if [ -z "$rev" ]; then
+            echo "Cargo.toml pins no engine commit: run cargo ship pin, commit and push" >&2
+            exit 1
+          fi
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: msholmesdev/clanker-engine
+          ref: ${{ steps.engine.outputs.rev }}
+          path: clanker-engine
+          token: ${{ secrets.ENGINE_TOKEN || github.token }}
+
+      - name: Ship
+        working-directory: game
+        run: cargo ship native
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ship-macos-native
+          path: game/out/ship/*.zip
+
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/')
@@ -84,6 +127,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: ship-*-latest-*
           merge-multiple: true
 
       # What a launcher reads to know the newest build (A102 of the engine), at
@@ -134,3 +178,34 @@ jobs:
         run: >
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/release.json dist/NOTES.md
           --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file tag-notes.md
+
+  # The Mac's zip, added to the release `release` made, and its line added to
+  # that release's release.json. Run again, it replaces both, so the zip is
+  # never listed twice.
+  mac-release:
+    needs: [mac, release]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ship-macos-native
+          path: dist
+
+      - name: The Mac's zip and its line in release.json
+        working-directory: dist
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern release.json
+          for zip in *.zip; do
+            hash=$(sha256sum "$zip" | cut -d ' ' -f 1)
+            jq --arg name "$zip" --arg sha "$hash" \
+              '.files |= (map(select(.name != $name)) + [{ name: $name, sha256: $sha }])' \
+              release.json > release.new.json
+            mv release.new.json release.json
+          done
+          cat release.json
+          gh release upload "$GITHUB_REF_NAME" *.zip release.json --repo "$GITHUB_REPOSITORY" --clobber
