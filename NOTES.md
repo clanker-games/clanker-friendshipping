@@ -11,6 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.3 · 2026-12-22
+
+## Gameplay
+
 - Shared worlds: make a world, invite up to fifteen friends, and drive one city together, eight at a time, on the desktop or in the browser. It is kept for the next time any of you play.
 - While you are away and a friend is playing, a bot drives your truck and earns half pay for you.
 - A shared bank: press 7 to pay in $100.

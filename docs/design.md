@@ -20,7 +20,7 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - **Playing together is a shared world of the engine** since 2026-12-22, the owner's ask: up to eight trucks at once of sixteen friends, machine to machine, a bot at the wheel for half pay while a member is away and anyone else is in, a shared bank the key 7 pays into, and everything kept between sessions, `Play alone` too. `docs/online.md` is how it works, `docs/worlds-plan.md` why and what it cost. It took the place of the game's own SpacetimeDB server of 2026-12-01, whose code git keeps at `91535ce` and whose hosted database, `clanker-friendshipping`, waits for the owner's word to be deleted. Not released yet, and no two people have played it.
 - The semi, the owner's sprite sheet of 2026-12-02 and their ask for a second vehicle, is built, 2026-12-02: a player drives the small truck or the semi, 112 × 28 with a trailer and its tractor alone, the bobtail, while it has no load, and the key 5 changes between them; the trailer is one of five freights by the pickup the load came from; the key 6 turns the cab through the four colors. The auto-steer drives a loaded semi and a bobtail from every pickup to every drop-off. "The semi: what was built" below has the rest. Online, every player sees each truck as the vehicle its player drives, and the bots drive both. It waits on the owner's look in `cargo play`, and online on the owner's look on Maincloud.
 - The cars no longer pile onto each other round the truck at a crossing, 2026-12-02: a car never moves into a car ahead of it, and a ring of cars waiting for each other lets go one that is not blocked by the other's body. "Traffic: what was built" has the rest.
-- The driving and the roads were changed after a player's feedback on v0.1, JT's, 2026-12-22: a top speed the truck reaches, turns that cost less, wider roads, and a drift and a spinout. "JT's feedback: what was built" at the end of the build notes has the numbers, and where they differ from an earlier section, they are today's.
+- The driving and the roads were changed after a player's feedback on v0.1, 2026-12-22: a top speed the truck reaches, turns that cost less, wider roads, and a drift and a spinout. "A player's feedback: what was built" at the end of the build notes has the numbers, and where they differ from an earlier section, they are today's.
 - Next: the owner drives the city among the cars, tunes the truck and the traffic, and plays the loop; then step 7, the neglect bonus and the delivery board (the driver multiplier is built, `[world] bot_pay`).
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
@@ -442,7 +442,7 @@ Built 2026-12-02, from the "Truck sprite sheet" of the owner's canvas, at their 
 
 Each phase should be playable before the next one starts. On this engine a world is a shared world (A191): the hub keeps its save, with the banks and the counts of its members, and no server runs it.
 
-## JT's feedback: what was built
+## A player's feedback: what was built
 
 Built 2026-12-22, from three ideas sent from the launcher on v0.1.
 
