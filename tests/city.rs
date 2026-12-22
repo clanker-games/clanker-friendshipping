@@ -14,7 +14,8 @@ use friendshipping::city::{CELL, City, SiteKind, Use};
 use friendshipping::look::{Style, grow};
 use friendshipping::palette::PaletteName;
 use friendshipping::truck::{HALF, Truck};
-use friendshipping::{Event, PLAYER, Standing, Tuning, World};
+use friendshipping::view::Standing;
+use friendshipping::{Event, Tuning, World};
 
 fn start_in(style: Style, palette: PaletteName) -> Tuning {
     Tuning {
@@ -41,8 +42,8 @@ fn after(tuning: Tuning, script: &str) -> (World, Vec<(u64, Event)>) {
 /// The game's world with the truck parked at `pos`, facing `heading`.
 fn parked_at(pos: Vec2, heading: f32) -> World {
     let mut world = World::new(1, Tuning::default());
-    world.truck = Truck::parked(pos, heading);
-    world.camera = world.camera_target();
+    world.players[0].truck = Truck::parked(pos, heading);
+    world.seats[0].camera = world.camera_target(0);
     world
 }
 
@@ -196,10 +197,10 @@ fn a_map_a_city_cannot_be_made_from_says_what_is_wrong() {
 /// it took more than `most`.
 fn drive_through(world: &mut World, points: &[Vec2], cruise: f32, corner: f32, most: u32) -> Option<u32> {
     const AHEAD: f32 = 160.0;
-    let mut from = world.truck.pos;
+    let mut from = world.players[0].truck.pos;
     let mut next = 0;
     for step in 1..=most {
-        let truck = world.truck;
+        let truck = world.players[0].truck;
         let to = points[next];
         if (to - truck.pos).length() < 48.0 {
             (from, next) = (to, next + 1);
@@ -250,8 +251,8 @@ fn the_truck_drives_from_one_corner_of_the_city_to_the_other() {
     world.tuning.traffic.count = 0;
     world.traffic.cars.clear();
     let steps = drive_through(&mut world, &points, 300.0, 90.0, 60 * 150);
-    let steps = steps.unwrap_or_else(|| panic!("stuck at {:?}", world.truck.pos));
-    assert!(world.distance > width + height - 400.0, "drove {}", world.distance);
+    let steps = steps.unwrap_or_else(|| panic!("stuck at {:?}", world.players[0].truck.pos));
+    assert!(world.players[0].distance > f64::from(width + height - 400.0), "drove {}", world.players[0].distance);
     assert!(steps < 60 * 120, "{steps} steps");
 }
 
@@ -270,18 +271,18 @@ fn a_minute_of_every_kind_of_driving_in_the_city_keeps_the_truck_out_of_every_so
             panic!("after step {}: {error}", frame + 1);
         }
     }
-    assert!(world.bumps > 0, "it met nothing");
-    assert!(!world.truck.inside_any(&world.city.solids));
+    assert!(world.players[0].bumps > 0, "it met nothing");
+    assert!(!world.players[0].truck.inside_any(&world.city.solids));
 }
 
 #[test]
 fn the_game_starts_as_the_tuning_says_with_the_truck_parked_at_the_start_in_view() {
     let world = World::new(1, start_in(Style::Flat, PaletteName::Twilight));
     assert_eq!(world.style, Style::Flat);
-    assert_eq!(world.palette, PaletteName::Twilight);
-    assert_eq!(world.truck, Truck::parked(world.city.start, 0.0));
-    assert_eq!(world.camera, world.camera_target());
-    assert_eq!(world.camera, world.city.start - vec2(640.0, 360.0));
+    assert_eq!(world.players[0].palette, PaletteName::Twilight);
+    assert_eq!(world.players[0].truck, Truck::parked(world.city.start, 0.0));
+    assert_eq!(world.seats[0].camera, world.camera_target(0));
+    assert_eq!(world.seats[0].camera, world.city.start - vec2(640.0, 360.0));
 }
 
 #[test]
@@ -292,7 +293,7 @@ fn each_style_draws_what_is_in_view_the_truck_and_the_minimap() {
         let buildings = ids(&list, "building");
         assert!(buildings.len() >= 8, "{style:?}: {} buildings", buildings.len());
         assert!(buildings.len() < 80, "{style:?}: {} buildings", buildings.len());
-        assert_eq!(ids(&list, "truck"), BTreeSet::from([PLAYER]), "{style:?}");
+        assert_eq!(ids(&list, "truck"), BTreeSet::from([0]), "{style:?}");
         assert!(list.tagged("hud").count() >= 6, "{style:?}");
         // The frame, the city, its roads and parks, the view, 12 sites and the truck.
         assert!(list.tagged("minimap").count() > 12 + 4 + 3, "{style:?}");
@@ -307,12 +308,12 @@ fn a_site_s_marker_shows_when_it_is_in_view_and_the_hud_names_its_yard() {
     let city = City::load();
     let site = city.sites[0];
     let mut world = parked_at(site.yard.center(), 0.0);
-    world.truck = Truck::parked(site.yard.center(), 0.0);
-    assert_eq!(world.in_yard(), Some(&site));
+    world.players[0].truck = Truck::parked(site.yard.center(), 0.0);
+    assert_eq!(world.in_yard(0), Some(&site));
     let list = drawn(&world);
     assert!(list.tagged("marker").count() >= 5, "a ring, a dot, a label and the yard's edge");
     let away = parked_at(city.start, 0.0);
-    assert_eq!(away.in_yard(), None);
+    assert_eq!(away.in_yard(0), None);
 }
 
 #[test]
@@ -337,9 +338,9 @@ fn the_truck_is_drawn_behind_a_building_south_of_it_and_in_front_of_one_north() 
     let rect = building.rect;
     let order = |pos: Vec2| {
         let world = parked_at(pos, 0.0);
-        let order = world.standing_order();
+        let order = world.standing_order(world.view(0));
         let at = |standing| order.iter().position(|&s| s == standing).expect("drawn");
-        (at(Standing::Truck), at(Standing::Building(id)))
+        (at(Standing::Truck(0)), at(Standing::Building(id)))
     };
     let (truck, behind) = order(vec2(rect.center().x, rect.y - HALF.y - 2.0));
     assert!(truck < behind, "north of it, the truck is drawn first");
@@ -352,17 +353,17 @@ fn the_view_follows_the_truck_and_keeps_it_on_screen() {
     let script = "up:200 up+right:60 up:150 up+left:90 up:120 down:120 up+a+right:60 up:200";
     let parsed = Script::parse_inline(script).expect("a valid inline script");
     let mut world = World::new(1, Tuning::default());
-    let start = world.camera;
+    let start = world.seats[0].camera;
     let (width, height) = World::CANVAS_SIZE;
     for frame in 0..parsed.len() {
         world.step(&parsed.input_at(frame), &mut Vec::new());
         world.check_invariants().expect("a world in range");
         // The whole truck is on screen, give or take the view's easing: 2 pixels.
-        let bounds = world.truck.body().bounds();
-        let screen = grow(Rect::new(world.camera.x, world.camera.y, width as f32, height as f32), 2.0);
+        let bounds = world.players[0].truck.body().bounds();
+        let screen = grow(Rect::new(world.seats[0].camera.x, world.seats[0].camera.y, width as f32, height as f32), 2.0);
         assert!(screen.contains_rect(bounds), "step {}: the truck {bounds:?}, the screen {screen:?}", frame + 1);
     }
-    assert!((world.camera - start).length() > 300.0, "the view moved {:?}", world.camera - start);
+    assert!((world.seats[0].camera - start).length() > 300.0, "the view moved {:?}", world.seats[0].camera - start);
 }
 
 #[test]
@@ -372,10 +373,10 @@ fn the_view_stops_at_the_city_s_edge() {
     for _ in 0..240 {
         world.step(&Input { up: true, ..Input::NONE }, &mut Vec::new());
     }
-    assert!(world.truck.pos.x > city.world.w - 60.0, "{:?}", world.truck.pos);
+    assert!(world.players[0].truck.pos.x > city.world.w - 60.0, "{:?}", world.players[0].truck.pos);
     let reach = world.camera_reach();
-    assert!((reach.x - 0.01..=reach.x).contains(&world.camera.x), "{} of {}", world.camera.x, reach.x);
-    assert_eq!(world.camera.y, 0.0);
+    assert!((reach.x - 0.01..=reach.x).contains(&world.seats[0].camera.x), "{} of {}", world.seats[0].camera.x, reach.x);
+    assert_eq!(world.seats[0].camera.y, 0.0);
 }
 
 /// A pixel of road beside the parked truck at the start: 20 pixels north of
@@ -387,28 +388,28 @@ fn the_keys_1_to_4_pick_the_four_palettes_and_each_colors_the_city() {
     let tuning = start_in(Style::TopDown, PaletteName::Twilight);
     for (key, name) in (1..).zip(PaletteName::ALL) {
         let (world, events) = after(tuning.clone(), &format!("{key}"));
-        assert_eq!(world.palette, name, "after {key}");
+        assert_eq!(world.players[0].palette, name, "after {key}");
         let changed = name != PaletteName::Twilight;
-        assert_eq!(events, if changed { vec![(1, Event::PaletteChanged { palette: name })] } else { vec![] }, "{key}");
+        assert_eq!(events, if changed { vec![(1, Event::PaletteChanged { member: 1, palette: name })] } else { vec![] }, "{key}");
         let palette = world.tuning.palettes.get(name);
         let (x, y) = ROAD_PIXEL;
         assert_eq!(render(&world, Overlay::Off).pixel(x, y), palette.road, "{name:?}");
     }
     let (world, _) = after(tuning, "1 wait 4 wait 2");
-    assert_eq!(world.palette, PaletteName::SlateTide);
+    assert_eq!(world.players[0].palette, PaletteName::SlateTide);
 }
 
 #[test]
 fn a_new_tuning_changes_the_palette_only_when_its_start_changed() {
     let tuning = start_in(Style::TopDown, PaletteName::DesertNoon);
     let (mut world, _) = after(tuning.clone(), "2");
-    assert_eq!(world.palette, PaletteName::SlateTide);
+    assert_eq!(world.players[0].palette, PaletteName::SlateTide);
 
     // An edit to a color keeps what the button chose.
     let mut recolored = tuning.clone();
     recolored.palettes.slate_tide.road = Color::hex(0x10_20_30);
     world.set_tuning(recolored.clone());
-    assert_eq!(world.palette, PaletteName::SlateTide);
+    assert_eq!(world.players[0].palette, PaletteName::SlateTide);
     let (x, y) = ROAD_PIXEL;
     assert_eq!(render(&world, Overlay::Off).pixel(x, y), Color::hex(0x10_20_30));
 
@@ -418,7 +419,7 @@ fn a_new_tuning_changes_the_palette_only_when_its_start_changed() {
         style: Style::Flat,
         ..recolored
     });
-    assert_eq!(world.palette, PaletteName::RoseDawn);
+    assert_eq!(world.players[0].palette, PaletteName::RoseDawn);
     assert_eq!(world.style, Style::Flat);
 }
 

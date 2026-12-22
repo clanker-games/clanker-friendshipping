@@ -1,7 +1,7 @@
 //! The semi of the owner's sprite sheet, the second vehicle: its boxes, the
 //! keys that change the vehicle and the cab's color, the trailer it hooks on
 //! for a load and leaves with it, the room the trailer needs, how it is drawn
-//! with each freight and as the bobtail, and online play taking in its load.
+//! with each freight and as the bobtail.
 //! `tests/autosteer.rs` drives it from every pickup to every drop-off.
 
 mod common;
@@ -10,10 +10,9 @@ use engine::prelude::*;
 use friendshipping::city::{City, SiteId};
 use friendshipping::goods::{self, GoodsKind, Load};
 use friendshipping::look::{Freight, Style};
-use friendshipping::online::{Pose, Shared};
 use friendshipping::palette::Family;
 use friendshipping::truck::{Rig, Truck, Vehicle};
-use friendshipping::{Event, PLAYER, Tuning, World};
+use friendshipping::{Event, Tuning, World};
 
 /// Ten cells by seven: DF 1's yard on top of its warehouse at the top left,
 /// RF 1's at the top right and RF 2's at the bottom right, as in
@@ -46,9 +45,9 @@ fn in_town(vehicle: Vehicle) -> World {
 /// rig its vehicle is with the load it has.
 fn park(world: &mut World, site: SiteId, heading: f32) {
     let yard = world.city.site(site).expect("the site").yard;
-    let rig = Rig::of(world.truck.rig.vehicle(), world.goods.cargo.is_some());
-    world.truck = Truck::parked_as(rig, yard.center(), heading);
-    world.camera = world.camera_target();
+    let rig = Rig::of(world.players[0].truck.rig.vehicle(), world.players[0].haul.cargo.is_some());
+    world.players[0].truck = Truck::parked_as(rig, yard.center(), heading);
+    world.seats[0].camera = world.camera_target(0);
 }
 
 fn step_with(world: &mut World, input: Input) -> Vec<Event> {
@@ -123,41 +122,38 @@ fn the_semi_is_the_sheet_s_size_and_its_nose_stays_put_as_its_trailer_comes_and_
 }
 
 #[test]
-fn each_rig_drives_by_its_own_table_and_the_server_holds_poses_to_the_fastest() {
+fn each_rig_drives_by_its_own_table() {
     let tuning = Tuning::default();
     assert_eq!(tuning.driving(Rig::Truck), &tuning.truck);
     assert_eq!(tuning.driving(Rig::Semi), &tuning.semi);
     assert_eq!(tuning.driving(Rig::Bobtail), &tuning.bobtail);
-    for rig in [Rig::Truck, Rig::Semi, Rig::Bobtail] {
-        assert!(tuning.driving(rig).max_speed <= tuning.top_speed(), "{rig:?}");
-    }
     // A semi with its trailer is slower to start and to stop than the small truck.
     assert!(tuning.semi.accel < tuning.truck.accel && tuning.semi.brake < tuning.truck.brake);
 
     // Its top speed is its own: full throttle down a long road.
     let mut world = in_town(Vehicle::Semi);
     world.goods.docks[0].load = None;
-    world.goods.cargo = Some(load(None));
-    world.truck = Truck::parked_as(Rig::Semi, vec2(5.0 * 64.0, 6.5 * 64.0), 0.0);
+    world.players[0].haul.cargo = Some(load(None));
+    world.players[0].truck = Truck::parked_as(Rig::Semi, vec2(5.0 * 64.0, 6.5 * 64.0), 0.0);
     let up = Input { up: true, ..Input::NONE };
     for _ in 0..240 {
         step_with(&mut world, up);
     }
-    assert!(world.truck.speed() <= world.tuning.semi.max_speed * 1.001);
+    assert!(world.players[0].truck.speed() <= world.tuning.semi.max_speed * 1.001);
 }
 
 #[test]
 fn key_5_changes_the_vehicle_when_the_truck_is_slow_with_its_nose_where_it_was() {
     let mut world = in_town(Vehicle::Truck);
-    assert_eq!(world.truck.rig, Rig::Truck);
-    let was = nose(&world.truck);
+    assert_eq!(world.players[0].truck.rig, Rig::Truck);
+    let was = nose(&world.players[0].truck);
     let events = press_digit(&mut world, 5);
-    assert!(events.contains(&Event::VehicleChanged { vehicle: Vehicle::Semi }), "{events:?}");
-    assert_eq!(world.truck.rig, Rig::Bobtail, "no load, so no trailer");
-    assert!((nose(&world.truck) - was).length() < 1e-3);
+    assert!(events.contains(&Event::VehicleChanged { member: 1, vehicle: Vehicle::Semi }), "{events:?}");
+    assert_eq!(world.players[0].truck.rig, Rig::Bobtail, "no load, so no trailer");
+    assert!((nose(&world.players[0].truck) - was).length() < 1e-3);
     let events = press_digit(&mut world, 5);
-    assert!(events.contains(&Event::VehicleChanged { vehicle: Vehicle::Truck }), "{events:?}");
-    assert_eq!(world.truck.rig, Rig::Truck);
+    assert!(events.contains(&Event::VehicleChanged { member: 1, vehicle: Vehicle::Truck }), "{events:?}");
+    assert_eq!(world.players[0].truck.rig, Rig::Truck);
 
     // Driving, it does not change.
     let up = Input { up: true, ..Input::NONE };
@@ -166,7 +162,7 @@ fn key_5_changes_the_vehicle_when_the_truck_is_slow_with_its_nose_where_it_was()
     }
     let events = press_digit(&mut world, 5);
     assert!(!events.iter().any(|event| matches!(event, Event::VehicleChanged { .. })), "{events:?}");
-    assert_eq!(world.truck.rig, Rig::Truck);
+    assert_eq!(world.players[0].truck.rig, Rig::Truck);
 }
 
 #[test]
@@ -174,37 +170,37 @@ fn a_semi_with_no_room_behind_it_for_its_trailer_is_not_taken() {
     // The small truck with a load, facing north in DF 1's yard: a semi's
     // trailer would reach back into the warehouse under the yard.
     let mut world = in_town(Vehicle::Truck);
-    world.goods.cargo = Some(load(None));
+    world.players[0].haul.cargo = Some(load(None));
     world.goods.docks[0].load = None;
     park(&mut world, DF1, -std::f32::consts::FRAC_PI_2);
-    assert!(world.has_room(&world.truck));
-    assert!(!world.has_room(&world.truck.rigged(Rig::Semi)));
-    assert!(!world.switch_vehicle(Vehicle::Semi));
-    assert_eq!(world.truck.rig, Rig::Truck);
+    assert!(world.has_room(&world.players[0].truck));
+    assert!(!world.has_room(&world.players[0].truck.rigged(Rig::Semi)));
+    assert!(!world.switch_vehicle(0, Vehicle::Semi));
+    assert_eq!(world.players[0].truck.rig, Rig::Truck);
     // Facing east, the trailer reaches back over the road, which has room.
     park(&mut world, DF1, 0.0);
-    assert!(world.switch_vehicle(Vehicle::Semi));
-    assert_eq!(world.truck.rig, Rig::Semi);
+    assert!(world.switch_vehicle(0, Vehicle::Semi));
+    assert_eq!(world.players[0].truck.rig, Rig::Semi);
 }
 
 #[test]
 fn key_6_turns_the_cab_through_the_four_colors() {
     let mut world = in_town(Vehicle::Semi);
-    assert_eq!(world.cab, world.tuning.cab);
-    let start = world.cab;
+    assert_eq!(world.players[0].cab, world.tuning.cab);
+    let start = world.players[0].cab;
     let mut seen = vec![start];
     for _ in 0..4 {
         let events = press_digit(&mut world, 6);
-        assert_eq!(events, vec![Event::CabChanged { cab: world.cab }]);
-        seen.push(world.cab);
+        assert_eq!(events, vec![Event::CabChanged { member: 1, cab: world.players[0].cab }]);
+        seen.push(world.players[0].cab);
     }
-    assert_eq!(world.cab, start, "round again");
+    assert_eq!(world.players[0].cab, start, "round again");
     for family in Family::ALL {
         assert!(seen.contains(&family), "{family:?}");
     }
     // The cab's roof is drawn in the family's color.
-    let roof = world.look().palette.tones(Family::Lilac).roof;
-    world.cab = Family::Lilac;
+    let roof = world.look(0).palette.tones(Family::Lilac).roof;
+    world.players[0].cab = Family::Lilac;
     let lilac = (drawn(&world).tagged("truck")).any(|command| matches!(&command.op, Op::Polygon { color, .. } if *color == roof));
     assert!(lilac);
 }
@@ -214,19 +210,19 @@ fn a_bobtail_hooks_a_trailer_on_with_a_load_and_leaves_it_at_the_drop_off() {
     let mut world = in_town(Vehicle::Semi);
     world.goods.docks[0].load = Some(load(None));
     park(&mut world, DF1, 0.0);
-    assert_eq!(world.truck.rig, Rig::Bobtail);
-    let was = nose(&world.truck);
+    assert_eq!(world.players[0].truck.rig, Rig::Bobtail);
+    let was = nose(&world.players[0].truck);
     let events = step(&mut world);
     assert!(events.iter().any(|event| matches!(event, Event::PickedUp { .. })), "{events:?}");
-    assert_eq!(world.truck.rig, Rig::Semi);
-    assert!((nose(&world.truck) - was).length() < 1.0, "the trailer goes on behind the tractor");
+    assert_eq!(world.players[0].truck.rig, Rig::Semi);
+    assert!((nose(&world.players[0].truck) - was).length() < 1.0, "the trailer goes on behind the tractor");
 
     park(&mut world, RF1, 0.0);
-    let was = nose(&world.truck);
+    let was = nose(&world.players[0].truck);
     let events = step(&mut world);
     assert!(events.iter().any(|event| matches!(event, Event::Delivered { .. })), "{events:?}");
-    assert_eq!(world.truck.rig, Rig::Bobtail);
-    assert!((nose(&world.truck) - was).length() < 1.0);
+    assert_eq!(world.players[0].truck.rig, Rig::Bobtail);
+    assert!((nose(&world.players[0].truck) - was).length() < 1.0);
 }
 
 #[test]
@@ -235,25 +231,25 @@ fn with_no_room_for_the_trailer_a_bobtail_does_not_load_and_the_title_says_why()
     world.goods.docks[0].load = Some(load(None));
     // Facing north, its trailer would be in the warehouse under the yard.
     park(&mut world, DF1, -std::f32::consts::FRAC_PI_2);
-    assert!(!world.trailer_fits());
+    assert!(!world.trailer_fits(0));
     for _ in 0..10 {
         let events = step(&mut world);
         assert!(!events.iter().any(|event| matches!(event, Event::PickedUp { .. })), "{events:?}");
     }
-    assert_eq!(world.truck.rig, Rig::Bobtail);
+    assert_eq!(world.players[0].truck.rig, Rig::Bobtail);
     assert!(texts(&world).contains(&"DF 1 - NO ROOM FOR THE TRAILER".to_string()), "{:?}", texts(&world));
 
     park(&mut world, DF1, 0.0);
-    assert!(world.trailer_fits());
+    assert!(world.trailer_fits(0));
     step(&mut world);
-    assert_eq!(world.truck.rig, Rig::Semi);
+    assert_eq!(world.players[0].truck.rig, Rig::Semi);
 }
 
 #[test]
 fn a_rig_that_does_not_match_the_load_breaks_the_invariants() {
     let mut world = in_town(Vehicle::Semi);
     park(&mut world, DF1, 0.0);
-    world.truck = world.truck.rigged(Rig::Semi);
+    world.players[0].truck = world.players[0].truck.rigged(Rig::Semi);
     let error = world.check_invariants().expect_err("a trailer and no load");
     assert!(error.contains("Semi") && error.contains("Bobtail"), "{error}");
 }
@@ -277,9 +273,9 @@ fn a_semi_is_drawn_with_each_freight_in_the_load_s_color_and_a_bobtail_without_a
             ..load(Some(RF1))
         };
         assert_eq!(goods::freight(&carried), freight);
-        world.goods.cargo = Some(carried);
-        world.fit_rig();
-        let color = goods::load_color(&world.look(), &carried);
+        world.players[0].haul.cargo = Some(carried);
+        world.fit_rig(0);
+        let color = goods::load_color(&world.look(0), &carried);
         let list = drawn(&world);
         let parts: Vec<&Op> = list.tagged("truck").map(|command| &command.op).collect();
         assert!(parts.len() > bobtail + 5, "{freight:?}: {} parts, the bobtail {bobtail}", parts.len());
@@ -287,17 +283,17 @@ fn a_semi_is_drawn_with_each_freight_in_the_load_s_color_and_a_bobtail_without_a
         let tire_parts = parts.iter().filter(|op| matches!(op, Op::Polygon { color: c, .. } if *c == tires)).count();
         assert!(tire_parts >= 6, "{freight:?}: the tractor's axles, the trailer's three and its plate");
         // Every part is the player's truck.
-        assert!(list.tagged("truck").all(|command| command.tag.is_some_and(|tag| tag.id == PLAYER)));
+        assert!(list.tagged("truck").all(|command| command.tag.is_some_and(|tag| tag.id == 0)));
     }
-    world.goods.cargo = None;
-    world.fit_rig();
+    world.players[0].haul.cargo = None;
+    world.fit_rig(0);
     let colors: Vec<Color> = (drawn(&world).tagged("truck"))
         .filter_map(|command| match &command.op {
             Op::Polygon { color, .. } => Some(*color),
             _ => None,
         })
         .collect();
-    assert!(!colors.contains(&world.look().palette.trailer), "no trailer on a bobtail");
+    assert!(!colors.contains(&world.look(0).palette.trailer), "no trailer on a bobtail");
 }
 
 #[test]
@@ -307,11 +303,11 @@ fn a_window_draws_the_semi_at_its_own_size_in_both_styles() {
         world.style = style;
         let mut frames = vec![world.clone()];
         for freight in 1..=5 {
-            world.goods.cargo = Some(Load {
+            world.players[0].haul.cargo = Some(Load {
                 from: SiteId::pickup(freight),
                 ..load(None)
             });
-            world.fit_rig();
+            world.fit_rig(0);
             frames.push(world.clone());
         }
         for world in frames {
@@ -320,42 +316,6 @@ fn a_window_draws_the_semi_at_its_own_size_in_both_styles() {
             assert_eq!(blocks, None, "{style:?}");
         }
     }
-}
-
-#[test]
-fn online_a_semi_takes_its_trailer_on_when_the_server_puts_a_load_on_it() {
-    let mut world = in_town(Vehicle::Semi);
-    // In DF 1's yard facing east, where the trailer has room.
-    let yard = world.city.site(DF1).expect("DF 1").yard.center();
-    world.go_online(
-        7,
-        "ADA",
-        Pose {
-            pos: yard,
-            heading: 0.0,
-            velocity: Vec2::ZERO,
-        },
-    );
-    assert_eq!(world.truck.rig, Rig::Bobtail);
-    let goods = &world.goods;
-    let mut shared = Shared {
-        docks: goods.docks.iter().map(|dock| (dock.site, None, dock.restock)).collect(),
-        cargo: Some(load(None)),
-        money: 0,
-        pickups: 1,
-        deliveries: 0,
-        last_paid: None,
-        bank: 0,
-        players: 1,
-    };
-    world.apply_shared(&shared);
-    assert_eq!(world.truck.rig, Rig::Semi);
-    world.check_invariants().expect("the world holds");
-    shared.cargo = None;
-    shared.deliveries = 1;
-    world.apply_shared(&shared);
-    assert_eq!(world.truck.rig, Rig::Bobtail);
-    world.check_invariants().expect("the world holds");
 }
 
 #[test]

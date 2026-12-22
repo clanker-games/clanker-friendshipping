@@ -65,8 +65,8 @@ fn in_town() -> World {
 /// The truck parked, still, in the middle of a site's yard, facing east.
 fn park(world: &mut World, site: SiteId) {
     let yard = world.city.site(site).expect("the site").yard;
-    world.truck = Truck::parked(yard.center(), 0.0);
-    world.camera = world.camera_target();
+    world.players[0].truck = Truck::parked(yard.center(), 0.0);
+    world.seats[0].camera = world.camera_target(0);
 }
 
 /// One step with the player's hands off, checked; its events.
@@ -110,7 +110,7 @@ fn every_pickup_starts_with_a_load_and_about_a_third_are_type_b() {
         let world = World::new(seed, tuning.clone());
         let goods = &world.goods;
         assert_eq!(goods.docks.len(), 6);
-        assert_eq!((goods.cargo, goods.money, goods.pickups, goods.deliveries), (None, 0, 0, 0));
+        assert_eq!(world.players[0].haul, goods::Haul::default());
         let ids: BTreeSet<u32> = goods.docks.iter().filter_map(|dock| dock.load.map(|load| load.id)).collect();
         assert_eq!(ids.len(), 6, "a load at each, each its own id");
         for dock in &goods.docks {
@@ -143,14 +143,14 @@ fn a_truck_stopped_in_a_pickup_s_yard_takes_its_load_and_the_gps_turns_to_a_drop
     assert_eq!(
         events,
         [
-            Event::PickedUp { site: DF1, load: waiting.id, kind: GoodsKind::A, to: None },
-            Event::TargetChanged { target: Some(RF1) },
+            Event::PickedUp { member: 1, site: DF1, load: waiting.id, kind: GoodsKind::A, to: None },
+            Event::TargetChanged { member: 1, target: Some(RF1) },
         ]
     );
-    assert_eq!(world.goods.cargo, Some(waiting));
+    assert_eq!(world.players[0].haul.cargo, Some(waiting));
     assert_eq!(world.goods.docks[0].load, None);
-    assert_eq!(world.goods.pickups, 1);
-    assert_eq!(world.target, Some(RF1));
+    assert_eq!(world.players[0].haul.pickups, 1);
+    assert_eq!(world.players[0].target, Some(RF1));
 
     // A type B load turns the GPS to its own drop-off, though RF 1 is nearer.
     let mut world = in_town();
@@ -158,7 +158,7 @@ fn a_truck_stopped_in_a_pickup_s_yard_takes_its_load_and_the_gps_turns_to_a_drop
     world.goods.docks[0].load = Some(bound);
     park(&mut world, DF1);
     step(&mut world);
-    assert_eq!((world.goods.cargo, world.target), (Some(bound), Some(RF2)));
+    assert_eq!((world.players[0].haul.cargo, world.players[0].target), (Some(bound), Some(RF2)));
 }
 
 #[test]
@@ -166,15 +166,15 @@ fn a_pickup_has_a_new_load_restock_seconds_after_its_last_is_taken() {
     let mut world = in_town();
     park(&mut world, DF1);
     step(&mut world);
-    assert!(world.goods.cargo.is_some());
+    assert!(world.players[0].haul.cargo.is_some());
     assert_eq!(texts(&world)[0], "DF 1 - TRUCK FULL");
     for at in 1..1200 {
         let events = step(&mut world);
         assert!(events.is_empty(), "step {at}: {events:?}");
         if at == 600 {
-            let held = world.goods.cargo.take();
+            let held = world.players[0].haul.cargo.take();
             assert_eq!(texts(&world)[0], "DF 1 - NEXT LOAD IN 10 S");
-            world.goods.cargo = held;
+            world.players[0].haul.cargo = held;
         }
     }
     let events = step(&mut world);
@@ -187,17 +187,17 @@ fn a_pickup_has_a_new_load_restock_seconds_after_its_last_is_taken() {
 fn a_truck_that_drives_through_a_yard_or_is_full_takes_nothing() {
     let mut world = in_town();
     park(&mut world, DF1);
-    world.truck.velocity = vec2(120.0, 0.0);
+    world.players[0].truck.velocity = vec2(120.0, 0.0);
     assert!(step(&mut world).is_empty(), "too fast to load");
-    assert_eq!(world.goods.cargo, None);
+    assert_eq!(world.players[0].haul.cargo, None);
     assert_eq!(texts(&world)[0], "DF 1 - STOP TO LOAD");
 
     let mut world = in_town();
     let full = load(&mut world, Some(RF2));
-    world.goods.cargo = Some(full);
+    world.players[0].haul.cargo = Some(full);
     park(&mut world, DF1);
     assert!(step(&mut world).is_empty(), "the trailer is full");
-    assert_eq!(world.goods.cargo, Some(full));
+    assert_eq!(world.players[0].haul.cargo, Some(full));
     assert!(world.goods.docks[0].load.is_some());
 }
 
@@ -205,8 +205,8 @@ fn a_truck_that_drives_through_a_yard_or_is_full_takes_nothing() {
 fn a_type_a_load_is_paid_by_its_road_length_at_any_drop_off() {
     let mut world = in_town();
     let carried = load(&mut world, None);
-    world.goods.cargo = Some(carried);
-    world.target = Some(RF2);
+    world.players[0].haul.cargo = Some(carried);
+    world.players[0].target = Some(RF2);
     park(&mut world, RF2);
     let cells = world.city.route_length(DF1, RF2).expect("a road");
     let pay = (2.0 * cells as f32 * 1.0 * 1.1_f32).round() as u32;
@@ -214,12 +214,12 @@ fn a_type_a_load_is_paid_by_its_road_length_at_any_drop_off() {
     assert_eq!(
         events,
         [
-            Event::Delivered { site: RF2, load: carried.id, pay, money: pay },
-            Event::TargetChanged { target: Some(DF1) },
+            Event::Delivered { member: 1, site: RF2, load: carried.id, pay, money: pay },
+            Event::TargetChanged { member: 1, target: Some(DF1) },
         ],
         "{cells} cells"
     );
-    assert_eq!((world.goods.cargo, world.goods.money, world.goods.deliveries), (None, pay, 1));
+    assert_eq!((world.players[0].haul.cargo, world.players[0].haul.money, world.players[0].haul.deliveries), (None, pay, 1));
     let shown = texts(&world);
     assert_eq!(shown[0], format!("RF 2 - PAID ${pay}"));
     assert!(shown.contains(&format!("${pay}")) && shown.contains(&format!("+${pay}")), "{shown:?}");
@@ -234,17 +234,17 @@ fn a_type_a_load_is_paid_by_its_road_length_at_any_drop_off() {
 fn a_type_b_load_is_delivered_only_at_its_own_drop_off() {
     let mut world = in_town();
     let carried = load(&mut world, Some(RF1));
-    world.goods.cargo = Some(carried);
+    world.players[0].haul.cargo = Some(carried);
     park(&mut world, RF2);
     assert!(step(&mut world).is_empty(), "RF 2 does not take it");
-    assert_eq!(world.goods.cargo, Some(carried));
+    assert_eq!(world.players[0].haul.cargo, Some(carried));
     assert_eq!(texts(&world)[0], "RF 2 - THIS LOAD IS FOR RF 1");
     park(&mut world, RF1);
     let events = step(&mut world);
     let cells = world.city.route_length(DF1, RF1).expect("a road");
     let pay = (2.0 * cells as f32 * 3.0 * 1.1_f32).round() as u32;
-    assert!(matches!(events[0], Event::Delivered { site: RF1, pay: paid, .. } if paid == pay), "{events:?}");
-    assert_eq!(world.goods.money, pay);
+    assert!(matches!(events[0], Event::Delivered { member: 1, site: RF1, pay: paid, .. } if paid == pay), "{events:?}");
+    assert_eq!(world.players[0].haul.money, pay);
 }
 
 #[test]
@@ -284,12 +284,12 @@ fn the_crates_the_badges_the_stripe_and_the_hud_show_the_goods() {
     // the load and its pay at the GPS's target in the HUD.
     let carried = load(&mut world, Some(RF2));
     world.goods.docks[0].load = None;
-    world.goods.cargo = Some(carried);
-    world.target = Some(RF2);
+    world.players[0].haul.cargo = Some(carried);
+    world.players[0].target = Some(RF2);
     let list = drawn(&world);
     assert_eq!(list.tagged("load").count(), 0);
     assert_eq!(list.tagged("truck").count(), empty + 1, "a stripe");
-    let color = goods::load_color(&world.look(), &carried);
+    let color = goods::load_color(&world.look(0), &carried);
     assert_eq!(color, world.tuning.goods[1], "RF 2's color is the second of the goods");
     let striped = list.tagged("truck").any(|command| matches!(&command.op, Op::Polygon { color: c, .. } if *c == color));
     assert!(striped);
@@ -297,7 +297,7 @@ fn the_crates_the_badges_the_stripe_and_the_hud_show_the_goods() {
     assert!(texts(&world).contains(&format!("LOAD B TO RF 2 - ${pay}")), "{:?}", texts(&world));
     // A type A load is cardboard.
     let plain = load(&mut world, None);
-    assert_eq!(goods::load_color(&world.look(), &plain), world.look().palette.sand.face);
+    assert_eq!(goods::load_color(&world.look(0), &plain), world.look(0).palette.sand.face);
 }
 
 #[test]
@@ -310,8 +310,8 @@ fn the_auto_steer_runs_the_loop_with_no_player() {
     for at in 1..=6 * 60 * 60 {
         for event in step(&mut world) {
             match event {
-                Event::PickedUp { site, .. } => order.push(format!("up at {}", site.label())),
-                Event::Delivered { site, pay, money, .. } => {
+                Event::PickedUp { member: 1, site, .. } => order.push(format!("up at {}", site.label())),
+                Event::Delivered { member: 1, site, pay, money, .. } => {
                     paid += pay;
                     assert_eq!(money, paid);
                     order.push(format!("off at {}", site.label()));
@@ -319,16 +319,16 @@ fn the_auto_steer_runs_the_loop_with_no_player() {
                 _ => {}
             }
         }
-        if world.goods.deliveries == 2 {
+        if world.players[0].haul.deliveries == 2 {
             println!("two deliveries in {:.0} s: {order:?}, ${paid}", at as f32 / 60.0);
             assert_eq!(order.len(), 4);
             assert!(order[0].starts_with("up") && order[1].starts_with("off"), "{order:?}");
             assert!(order[2].starts_with("up") && order[3].starts_with("off"), "{order:?}");
-            assert_eq!(world.goods.money, paid);
+            assert_eq!(world.players[0].haul.money, paid);
             return;
         }
     }
-    panic!("not two deliveries in six minutes: {order:?}, the truck at {:?}", world.truck.pos);
+    panic!("not two deliveries in six minutes: {order:?}, the truck at {:?}", world.players[0].truck.pos);
 }
 
 #[test]
@@ -342,7 +342,7 @@ fn a_load_out_of_place_fails_the_check() {
     assert!(error.contains("DF 1") && error.contains("DF 2"), "{error}");
 
     let mut wrong = world.clone();
-    wrong.goods.cargo = wrong.goods.docks[0].load;
+    wrong.players[0].haul.cargo = wrong.goods.docks[0].load;
     let error = wrong.check_invariants().expect_err("in two places");
     assert!(error.contains("at a dock"), "{error}");
 

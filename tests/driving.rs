@@ -47,8 +47,8 @@ fn parked_at(pos: Vec2, heading: f32, truck: TruckTuning) -> World {
     };
     tuning.traffic.count = 0;
     let mut world = World::in_city(1, tuning, common::open_lot());
-    world.truck = Truck::parked(pos, heading);
-    world.camera = world.camera_target();
+    world.players[0].truck = Truck::parked(pos, heading);
+    world.seats[0].camera = world.camera_target(0);
     world
 }
 
@@ -74,7 +74,7 @@ fn drive(world: &mut World, script: &str) -> Vec<Event> {
 /// The fastest the truck slid during a script.
 fn most_slide(world: &mut World, script: &str) -> f32 {
     let mut most: f32 = 0.0;
-    drive_each(world, script, |world| most = most.max(world.truck.slide()));
+    drive_each(world, script, |world| most = most.max(world.players[0].truck.slide()));
     most
 }
 
@@ -84,28 +84,28 @@ fn the_throttle_speeds_the_truck_up_to_its_most_and_no_further() {
     let mut last = 0.0;
     for second in 1..=4 {
         drive(&mut world, "up:60");
-        let speed = world.truck.along();
+        let speed = world.players[0].truck.along();
         assert!(speed > last, "{speed} after {second} s, {last} a second before");
         last = speed;
     }
     // From rest to 340 takes about 3.5 s against drag and the road.
     drive(&mut world, "up:30");
-    let speed = world.truck.speed();
+    let speed = world.players[0].truck.speed();
     assert!((339.0..=340.0).contains(&speed), "{speed}");
-    assert!(world.truck.pos.x > START.x + 1000.0, "{:?}", world.truck.pos);
-    assert_eq!(world.truck.heading, 0.0);
+    assert!(world.players[0].truck.pos.x > START.x + 1000.0, "{:?}", world.players[0].truck.pos);
+    assert_eq!(world.players[0].truck.heading, 0.0);
 }
 
 #[test]
 fn a_truck_that_coasts_slows_and_stops() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "up:120");
-    let rolled_from = world.truck.pos.x;
+    let rolled_from = world.players[0].truck.pos.x;
     let mut stopped_at = None;
     let mut step = 0;
     drive_each(&mut world, "wait:600", |world| {
         step += 1;
-        if world.truck.velocity == Vec2::ZERO {
+        if world.players[0].truck.velocity == Vec2::ZERO {
             stopped_at.get_or_insert(step);
         } else {
             assert!(stopped_at.is_none(), "it rolled again at step {step}");
@@ -114,7 +114,7 @@ fn a_truck_that_coasts_slows_and_stops() {
     // From about 230 pixels a second, the road stops it in about 5 s.
     let stopped_at = stopped_at.expect("the truck stops");
     assert!((240..=360).contains(&stopped_at), "stopped after {stopped_at} steps");
-    assert!(world.truck.pos.x > rolled_from + 300.0, "{:?}", world.truck.pos);
+    assert!(world.players[0].truck.pos.x > rolled_from + 300.0, "{:?}", world.players[0].truck.pos);
 }
 
 #[test]
@@ -122,7 +122,7 @@ fn the_brake_stops_the_truck_sooner_than_coasting_and_then_it_reverses() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "up:120");
     let mut steps = 0;
-    while world.truck.along() > 0.0 {
+    while world.players[0].truck.along() > 0.0 {
         drive(&mut world, "down");
         steps += 1;
         assert!(steps < 60, "still rolling forward after a second of braking");
@@ -130,47 +130,47 @@ fn the_brake_stops_the_truck_sooner_than_coasting_and_then_it_reverses() {
     // About 230 pixels a second, against 420 of brake and the road: half a second.
     assert!((20..=40).contains(&steps), "braked to a stop in {steps} steps");
     drive(&mut world, "down:180");
-    let along = world.truck.along();
+    let along = world.players[0].truck.along();
     assert!((-110.0..-100.0).contains(&along), "in reverse at {along}");
     drive(&mut world, "down:120");
-    assert!(world.truck.along() >= -110.0, "past the most in reverse: {}", world.truck.along());
-    assert!(world.truck.velocity.x < 0.0);
-    assert_eq!(world.truck.heading, 0.0);
+    assert!(world.players[0].truck.along() >= -110.0, "past the most in reverse: {}", world.players[0].truck.along());
+    assert!(world.players[0].truck.velocity.x < 0.0);
+    assert_eq!(world.players[0].truck.heading, 0.0);
 }
 
 #[test]
 fn up_brakes_a_truck_that_rolls_back() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "down:90");
-    let back = world.truck.along();
+    let back = world.players[0].truck.along();
     drive(&mut world, "up:5");
     // 420 of brake for 5 steps is 35 pixels a second; the throttle would give 14.
-    assert!(world.truck.along() > back + 30.0, "{back} to {}", world.truck.along());
+    assert!(world.players[0].truck.along() > back + 30.0, "{back} to {}", world.players[0].truck.along());
 }
 
 #[test]
 fn the_steer_turns_a_rolling_truck_and_not_one_that_stands() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "right:60 left:60");
-    assert_eq!(world.truck.heading, 0.0);
-    assert_eq!(world.truck.pos, START);
+    assert_eq!(world.players[0].truck.heading, 0.0);
+    assert_eq!(world.players[0].truck.pos, START);
 
     let mut right = parked_at(START, 0.0, truck_tuning());
     drive(&mut right, "up:60 up+right:30");
-    assert!(right.truck.heading > 0.5, "{}", right.truck.heading);
-    assert!(right.truck.pos.y > START.y + 10.0, "right is down the screen: {:?}", right.truck.pos);
+    assert!(right.players[0].truck.heading > 0.5, "{}", right.players[0].truck.heading);
+    assert!(right.players[0].truck.pos.y > START.y + 10.0, "right is down the screen: {:?}", right.players[0].truck.pos);
 
     let mut left = parked_at(START, 0.0, truck_tuning());
     drive(&mut left, "up:60 up+left:30");
-    assert!(left.truck.heading < -0.5, "{}", left.truck.heading);
-    assert!(left.truck.pos.y < START.y - 10.0, "{:?}", left.truck.pos);
+    assert!(left.players[0].truck.heading < -0.5, "{}", left.players[0].truck.heading);
+    assert!(left.players[0].truck.pos.y < START.y - 10.0, "{:?}", left.players[0].truck.pos);
 }
 
 #[test]
 fn in_reverse_the_steer_turns_the_truck_the_other_way() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "down:90 down+right:30");
-    assert!(world.truck.heading < -0.2, "{}", world.truck.heading);
+    assert!(world.players[0].truck.heading < -0.2, "{}", world.players[0].truck.heading);
 }
 
 #[test]
@@ -179,9 +179,9 @@ fn the_truck_turns_about_its_rear_wheels() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "up:60");
     let rear = |truck: &Truck| truck.pos - truck.forward() * truck_tuning().pivot;
-    let (before, speed) = (rear(&world.truck), world.truck.speed());
+    let (before, speed) = (rear(&world.players[0].truck), world.players[0].truck.speed());
     drive(&mut world, "up+right");
-    let moved = (rear(&world.truck) - before).length();
+    let moved = (rear(&world.players[0].truck) - before).length();
     assert!(moved <= speed * DT * 1.05, "the pivot moved {moved}, at {speed} a second");
     // At no pivot the middle stays where its roll takes it, and the back swings.
     let kart = TruckTuning {
@@ -190,9 +190,9 @@ fn the_truck_turns_about_its_rear_wheels() {
     };
     let mut world = parked_at(START, 0.0, kart);
     drive(&mut world, "up:60");
-    let (middle, speed) = (world.truck.pos, world.truck.speed());
+    let (middle, speed) = (world.players[0].truck.pos, world.players[0].truck.speed());
     drive(&mut world, "up+right");
-    assert!((world.truck.pos - middle).length() <= speed * DT * 1.05);
+    assert!((world.players[0].truck.pos - middle).length() <= speed * DT * 1.05);
 }
 
 #[test]
@@ -215,25 +215,25 @@ fn a_hard_turn_at_speed_slides_and_the_handbrake_slides_more() {
 fn a_slide_leaves_skid_marks_and_grip_ends_it() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "up:150 up+right+a:30");
-    let marks = world.skids.marks.len();
+    let marks = world.players[0].skids.marks.len();
     assert!(marks > 10, "{marks} marks");
-    let lines = world.skids.lines();
+    let lines = world.players[0].skids.lines();
     let points: usize = lines.iter().map(Vec::len).sum();
     assert_eq!(points, marks * 2, "each mark is a point of each rear wheel's line");
     drive(&mut world, "wait:60");
-    assert!(world.truck.slide() < 1.0, "still sliding at {}", world.truck.slide());
+    assert!(world.players[0].truck.slide() < 1.0, "still sliding at {}", world.players[0].truck.slide());
     // Once it no longer slides it leaves no more, and the marks stay where they are.
-    let left = world.skids.clone();
+    let left = world.players[0].skids.clone();
     drive(&mut world, "wait:60");
-    assert_eq!(world.skids.marks, left.marks);
-    assert!(!world.skids.on);
+    assert_eq!(world.players[0].skids.marks, left.marks);
+    assert!(!world.players[0].skids.on);
 }
 
 #[test]
 fn skid_marks_are_kept_to_their_most() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "up:90 up+right+a:900");
-    let marks = world.skids.marks.len();
+    let marks = world.players[0].skids.marks.len();
     assert!(marks > MAX_SKIDS / 2 && marks <= MAX_SKIDS, "{marks} marks");
 }
 
@@ -244,14 +244,14 @@ fn a_building_stops_the_truck_at_its_face_with_a_bump() {
     let at = vec2(building.x - 90.0 - HALF.x, building.y + 70.0);
     let mut world = parked_at(at, 0.0, truck_tuning());
     let events = drive(&mut world, "up:180");
-    let front = world.truck.pos.x + HALF.x;
+    let front = world.players[0].truck.pos.x + HALF.x;
     assert!(front <= building.x && front > building.x - 12.0, "the front is at {front}");
-    let Some(Event::Bumped { speed }) = events.first() else {
+    let Some(Event::Bumped { member: 1, speed }) = events.first() else {
         panic!("no bump: {events:?}");
     };
     assert!(*speed > 120.0, "bumped at {speed}");
-    assert!(world.bumps >= 1);
-    assert_eq!(world.truck.heading, 0.0, "a square hit does not turn it");
+    assert!(world.players[0].bumps >= 1);
+    assert_eq!(world.players[0].truck.heading, 0.0, "a square hit does not turn it");
 }
 
 #[test]
@@ -277,9 +277,9 @@ fn steering_hard_against_a_wall_never_turns_the_truck_into_it() {
 fn the_city_s_edge_stops_the_truck() {
     let mut world = parked_at(vec2(200.0, 400.0), PI, truck_tuning());
     drive(&mut world, "up:180");
-    let front = world.truck.pos.x - HALF.x;
+    let front = world.players[0].truck.pos.x - HALF.x;
     assert!((0.0..1.0).contains(&front), "its front is at x {front}");
-    assert!(world.truck.velocity.x.abs() < 30.0, "{:?}", world.truck.velocity);
+    assert!(world.players[0].truck.velocity.x.abs() < 30.0, "{:?}", world.players[0].truck.velocity);
 }
 
 #[test]
@@ -287,7 +287,7 @@ fn circling_for_a_minute_keeps_the_heading_between_minus_pi_and_pi() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     let (mut wraps, mut last) = (0, 0.0);
     drive_each(&mut world, "up+right:3600", |world| {
-        let heading = world.truck.heading;
+        let heading = world.players[0].truck.heading;
         assert!((-PI..=PI).contains(&heading), "heading {heading}");
         if heading < last - PI {
             wraps += 1;
@@ -305,8 +305,8 @@ fn a_minute_of_every_kind_of_driving_keeps_the_truck_out_of_every_solid() {
                   up+right:120 up:300 up+a+right:90 up:240 left+up:80 up:400 down+right:200 \
                   up+a:60 up+left:300 up:500";
     drive(&mut world, script);
-    assert!(world.distance > 3000.0, "drove {}", world.distance);
-    assert!(!world.truck.inside_any(&world.city.solids));
+    assert!(world.players[0].distance > 3000.0, "drove {}", world.players[0].distance);
+    assert!(!world.players[0].truck.inside_any(&world.city.solids));
 }
 
 #[test]

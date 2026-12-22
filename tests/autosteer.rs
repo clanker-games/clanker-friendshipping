@@ -22,25 +22,25 @@ struct Drive {
 /// most `most` steps, checking it after each, until the truck is in the yard
 /// of the GPS's target.
 fn auto_drive(world: &mut World, most: u32) -> Drive {
-    world.autosteer = Some(Default::default());
-    let target = world.target;
+    world.players[0].autosteer = Some(Default::default());
+    let target = world.players[0].target;
     for step in 1..=most {
         world.step(&Input::NONE, &mut Vec::new());
         if let Err(error) = world.check_invariants() {
             panic!("after step {step}: {error}");
         }
-        if world.in_yard().map(|site| site.id()) == target {
+        if world.in_yard(0).map(|site| site.id()) == target {
             return Drive {
                 steps: step,
                 arrived: true,
-                bumps: world.bumps,
+                bumps: world.players[0].bumps,
             };
         }
     }
     Drive {
         steps: most,
         arrived: false,
-        bumps: world.bumps,
+        bumps: world.players[0].bumps,
     }
 }
 
@@ -80,9 +80,9 @@ fn drive_every_route(rig: Rig) {
             // Parked in the middle of the yard, facing east whichever way out
             // the yard opens, as a truck that has just loaded might.
             let yard = city.site(from).expect("a site").yard;
-            world.truck = Truck::parked_as(rig, yard.center(), 0.0);
-            world.camera = world.camera_target();
-            world.target = Some(to);
+            world.players[0].truck = Truck::parked_as(rig, yard.center(), 0.0);
+            world.seats[0].camera = world.camera_target(0);
+            world.players[0].target = Some(to);
             // No traffic, so the bound is the driver's alone: `tests/traffic.rs`
             // drives among cars.
             world.tuning.traffic.count = 0;
@@ -90,8 +90,8 @@ fn drive_every_route(rig: Rig) {
             // Nothing waits at the docks, so the truck takes no load and the
             // GPS stays on `to`.
             for dock in &mut world.goods.docks {
-                if rig == Rig::Semi && world.goods.cargo.is_none() {
-                    world.goods.cargo = dock.load;
+                if rig == Rig::Semi && world.players[0].haul.cargo.is_none() {
+                    world.players[0].haul.cargo = dock.load;
                 }
                 dock.load = None;
                 dock.restock = u32::MAX;
@@ -106,7 +106,7 @@ fn drive_every_route(rig: Rig) {
                 if drive.arrived { "" } else { ", NOT THERE" },
             ));
             if !drive.arrived {
-                failed.push(format!("{} to {} at {:?}", from.label(), to.label(), world.truck.pos));
+                failed.push(format!("{} to {} at {:?}", from.label(), to.label(), world.players[0].truck.pos));
             }
         }
     }
@@ -127,7 +127,7 @@ fn town() -> World {
         "..........",
     ];
     let mut world = World::in_city(1, Tuning::default(), common::city(&rows.map(String::from)));
-    world.target = Some(SiteId::dropoff(1));
+    world.players[0].target = Some(SiteId::dropoff(1));
     world
 }
 
@@ -140,8 +140,8 @@ fn in_a_narrow_street_with_the_way_behind_it_the_auto_steer_backs_round() {
     let mut world = town();
     // Facing west on the top street, a cell from the turn south it wants,
     // which is east: the street is a cell wide, so it must back and fill.
-    world.truck = Truck::parked(middle_of(5, 0), std::f32::consts::PI);
-    world.autosteer = Some(Default::default());
+    world.players[0].truck = Truck::parked(middle_of(5, 0), std::f32::consts::PI);
+    world.players[0].autosteer = Some(Default::default());
     let mut backed = false;
     let mut arrived = None;
     for step in 1..=60 * 30 {
@@ -149,13 +149,13 @@ fn in_a_narrow_street_with_the_way_behind_it_the_auto_steer_backs_round() {
         if let Err(error) = world.check_invariants() {
             panic!("after step {step}: {error}");
         }
-        backed |= world.truck.along() < -10.0;
-        if world.in_yard().map(|site| site.id()) == world.target {
+        backed |= world.players[0].truck.along() < -10.0;
+        if world.in_yard(0).map(|site| site.id()) == world.players[0].target {
             arrived = Some(step);
             break;
         }
     }
-    let steps = arrived.unwrap_or_else(|| panic!("not there: at {:?}", world.truck.pos));
+    let steps = arrived.unwrap_or_else(|| panic!("not there: at {:?}", world.players[0].truck.pos));
     assert!(backed, "it never backed up");
     assert!(steps < 60 * 20, "{steps} steps");
 }
@@ -164,15 +164,15 @@ fn in_a_narrow_street_with_the_way_behind_it_the_auto_steer_backs_round() {
 fn facing_the_way_it_drives_to_the_yard_and_stops_there() {
     let mut world = town();
     let drive = auto_drive(&mut world, 60 * 15);
-    assert!(drive.arrived, "at {:?}", world.truck.pos);
+    assert!(drive.arrived, "at {:?}", world.players[0].truck.pos);
     assert_eq!(drive.bumps, 0);
     // It brakes to a stop in the yard, and stays.
     for _ in 0..120 {
         world.step(&Input::NONE, &mut Vec::new());
     }
-    assert!(world.truck.speed() < 1.0, "{}", world.truck.speed());
-    assert_eq!(world.in_yard().map(|site| site.id()), world.target);
-    assert!(world.autosteer.is_some(), "it keeps the wheel");
+    assert!(world.players[0].truck.speed() < 1.0, "{}", world.players[0].truck.speed());
+    assert_eq!(world.in_yard(0).map(|site| site.id()), world.players[0].target);
+    assert!(world.players[0].autosteer.is_some(), "it keeps the wheel");
 }
 
 #[test]
@@ -183,23 +183,23 @@ fn b_turns_the_auto_steer_on_and_off_and_any_driving_key_takes_the_wheel() {
         world.step(&input, events);
     };
     press(&mut world, Input { b: true, ..Input::NONE }, &mut events);
-    assert!(world.autosteer.is_some());
+    assert!(world.players[0].autosteer.is_some());
     for _ in 0..240 {
         press(&mut world, Input::NONE, &mut events);
     }
-    assert!(world.truck.speed() > 30.0, "it drives: {}", world.truck.speed());
-    assert!(world.distance > 100.0, "{}", world.distance);
+    assert!(world.players[0].truck.speed() > 30.0, "it drives: {}", world.players[0].truck.speed());
+    assert!(world.players[0].distance > 100.0, "{}", world.players[0].distance);
     // Up takes the wheel back, and holding it does not give it again.
     press(&mut world, Input { up: true, ..Input::NONE }, &mut events);
-    assert!(world.autosteer.is_none());
+    assert!(world.players[0].autosteer.is_none());
     press(&mut world, Input { up: true, ..Input::NONE }, &mut events);
-    assert!(world.autosteer.is_none());
+    assert!(world.players[0].autosteer.is_none());
     // B on, B off; and each of the driving keys takes it.
     press(&mut world, Input { b: true, ..Input::NONE }, &mut events);
-    assert!(world.autosteer.is_some());
+    assert!(world.players[0].autosteer.is_some());
     press(&mut world, Input::NONE, &mut events);
     press(&mut world, Input { b: true, ..Input::NONE }, &mut events);
-    assert!(world.autosteer.is_none());
+    assert!(world.players[0].autosteer.is_none());
     for key in [
         Input { down: true, ..Input::NONE },
         Input { left: true, ..Input::NONE },
@@ -209,13 +209,13 @@ fn b_turns_the_auto_steer_on_and_off_and_any_driving_key_takes_the_wheel() {
         press(&mut world, Input::NONE, &mut events);
         press(&mut world, Input { b: true, ..Input::NONE }, &mut events);
         press(&mut world, Input::NONE, &mut events);
-        assert!(world.autosteer.is_some());
+        assert!(world.players[0].autosteer.is_some());
         press(&mut world, key, &mut events);
-        assert!(world.autosteer.is_none(), "{key:?}");
+        assert!(world.players[0].autosteer.is_none(), "{key:?}");
     }
     let switches: Vec<bool> = (events.iter())
         .filter_map(|event| match event {
-            Event::AutoSteer { on } => Some(*on),
+            Event::AutoSteer { member: 1, on } => Some(*on),
             _ => None,
         })
         .collect();
@@ -227,20 +227,20 @@ fn with_no_target_the_auto_steer_brakes_to_a_stop_and_holds_it() {
     let mut world = World::new(1, Tuning::default());
     // Up to 150 pixels a second, however the truck is tuned.
     for _ in 0..600 {
-        if world.truck.along() > 150.0 {
+        if world.players[0].truck.along() > 150.0 {
             break;
         }
         world.step(&Input { up: true, ..Input::NONE }, &mut Vec::new());
     }
-    assert!(world.truck.along() > 150.0);
-    world.target = None;
+    assert!(world.players[0].truck.along() > 150.0);
+    world.players[0].target = None;
     world.step(&Input { b: true, ..Input::NONE }, &mut Vec::new());
-    assert!(world.braking(), "the brake lights show the auto-steer's brake");
+    assert!(world.braking(0), "the brake lights show the auto-steer's brake");
     for _ in 0..120 {
         world.step(&Input::NONE, &mut Vec::new());
-        assert!(world.truck.along() > -1.0, "it does not reverse");
+        assert!(world.players[0].truck.along() > -1.0, "it does not reverse");
     }
-    assert!(world.truck.speed() < 1.0, "{}", world.truck.speed());
+    assert!(world.players[0].truck.speed() < 1.0, "{}", world.players[0].truck.speed());
 }
 
 #[test]

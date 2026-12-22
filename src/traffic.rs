@@ -64,9 +64,6 @@ const TRUCK_ROOM: f32 = 30.0;
 /// crosses its way.
 const TRUCK_SOON: [f32; 3] = [0.3, 0.6, 0.9];
 
-/// The truck, among the indexes of the cars, in who waits for whom.
-const TRUCK_NODE: usize = usize::MAX;
-
 /// How many cells round a trip's two ends A* searches.
 const SEARCH_ROOM: i64 = 6;
 
@@ -100,6 +97,9 @@ pub struct TrafficTuning {
     /// live.
     pub count: u32,
     pub reach: u32,
+    /// The most in the whole city: past this over `count` players, each has an
+    /// equal share.
+    pub most: u32,
     /// Pixels a second on a straight road.
     pub cruise: f32,
     /// Pixels a second squared speeding up, and braking.
@@ -134,7 +134,7 @@ pub struct Car {
     pub dest: Spot,
     pub dir: Dir,
     pub trips: u32,
-    /// Whether the nearest thing on its way that it slows for is the truck.
+    /// Whether the nearest thing on its way that it slows for is a truck.
     pub for_truck: bool,
 }
 
@@ -167,8 +167,38 @@ impl Car {
 /// What may be on a car's way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owner {
-    Truck,
+    /// A truck, by its place among those the step is given.
+    Truck(usize),
     Car(u32),
+}
+
+/// A truck as the cars meet it.
+#[derive(Clone, Debug)]
+pub struct Rolling {
+    pub body: TurnedBox,
+    pub velocity: Vec2,
+    /// Points of the way it will go next, ahead of its nose: a car on it, that
+    /// does not face the truck, drives on out of it rather than stop for the
+    /// truck, which waits for it.
+    pub way: Vec<Vec2>,
+    /// The car its auto-steer slowed for last step, if any: it waits for it.
+    pub waits_for: Option<u32>,
+}
+
+/// Where a player looks: the cars are kept round these.
+#[derive(Clone, Copy, Debug)]
+pub struct Watch {
+    /// The middle of the player's truck.
+    pub center: Vec2,
+    pub view: Rect,
+}
+
+impl Watch {
+    /// Whether a car at `pos` is near enough to be kept for this player.
+    fn keeps(&self, pos: Vec2, tuning: &TrafficTuning) -> bool {
+        let far = (tuning.reach as f32 + 4.0) * CELL;
+        (pos - self.center).length() < far || grow(self.view, CELL).contains(pos)
+    }
 }
 
 /// A round part of something on the road: its middle, its radius, and whose;
@@ -188,9 +218,6 @@ pub struct Traffic {
     pub cars: Vec<Car>,
     pub rng: Rng,
     pub ids: Ids,
-    /// The car the auto-steer slowed for last step, if any: the truck waits
-    /// for it.
-    pub truck_waits_for: Option<u32>,
 }
 
 impl Traffic {
@@ -200,25 +227,36 @@ impl Traffic {
             cars: Vec::new(),
             rng: Rng::new(seed ^ 0x7a2f_f1c0_c4a5_5e11),
             ids: Ids::new(),
-            truck_waits_for: None,
         }
     }
 
-    /// Brings the cars up to `count` round `center`: at the start of a world
-    /// anywhere but near the truck, `first`; later only out of `view`, so no
-    /// car appears where the player looks.
-    pub fn fill(&mut self, city: &City, center: Vec2, view: Rect, tuning: &TrafficTuning, first: bool) {
+    /// The cars each of `players` players has round them.
+    fn share(tuning: &TrafficTuning, players: usize) -> usize {
+        (tuning.count as usize).min(tuning.most as usize / players.max(1))
+    }
+
+    /// Brings the cars round the player who looks at `watches[at]` up to their
+    /// share: as they come in anywhere but near a truck, `first`; later only
+    /// out of their view, so no car appears where they look, and never in
+    /// another player's.
+    pub fn fill(&mut self, city: &City, watches: &[Watch], at: usize, trucks: &[Vec2], tuning: &TrafficTuning, first: bool) {
+        let share = Traffic::share(tuning, watches.len());
         let tries = if first { tuning.count * 30 } else { SPAWN_TRIES };
+        let watch = watches[at];
+        let mut here = self.cars.iter().filter(|car| watch.keeps(car.pos, tuning)).count();
         for _ in 0..tries {
-            if self.cars.len() >= tuning.count as usize {
+            if here >= share || self.cars.len() >= tuning.most as usize {
                 return;
             }
-            self.spawn(city, center, view, tuning, first);
+            if self.spawn(city, watches, at, trucks, tuning, first) {
+                here += 1;
+            }
         }
     }
 
-    /// Tries once to put a car on a road cell near `center`.
-    fn spawn(&mut self, city: &City, center: Vec2, view: Rect, tuning: &TrafficTuning, first: bool) {
+    /// Tries once to put a car on a road cell near the middle of `watches[at]`.
+    fn spawn(&mut self, city: &City, watches: &[Watch], at: usize, trucks: &[Vec2], tuning: &TrafficTuning, first: bool) -> bool {
+        let center = watches[at].center;
         let reach = tuning.reach.max(1) as i32;
         let (col, row) = ((center.x / CELL).floor() as i64, (center.y / CELL).floor() as i64);
         let cell = (
@@ -227,38 +265,40 @@ impl Traffic {
         );
         let middle = vec2((cell.0 as f32 + 0.5) * CELL, (cell.1 as f32 + 0.5) * CELL);
         if !city.is_road(cell.0, cell.1) || (middle - center).length() > reach as f32 * CELL {
-            return;
+            return false;
         }
         let dirs: Vec<Dir> = DIRS.into_iter().filter(|&dir| city.is_road(cell.0 + dir.0, cell.1 + dir.1)).collect();
         if dirs.is_empty() {
-            return;
+            return false;
         }
         let dir = dirs[self.rng.index(dirs.len())];
-        let at = on(dir, lane(city, cell, dir), along_middle(cell, dir));
-        let near_truck = (at - center).length() < 5.0 * CELL;
-        let seen = grow(view, CELL).contains(at);
-        if near_truck || (seen && !first) || self.cars.iter().any(|car| (car.pos - at).length() < 2.0 * CELL) {
-            return;
+        let pos = on(dir, lane(city, cell, dir), along_middle(cell, dir));
+        let near_truck = trucks.iter().any(|&truck| (pos - truck).length() < 5.0 * CELL);
+        let seen = (watches.iter().enumerate()).any(|(who, watch)| (who != at || !first) && grow(watch.view, CELL).contains(pos));
+        if near_truck || seen || self.cars.iter().any(|car| (car.pos - pos).length() < 2.0 * CELL) {
+            return false;
         }
         let family = FAMILIES[self.rng.index(FAMILIES.len())];
         let id = self.ids.next_id();
         let mut car = Car {
             id,
-            pos: at,
+            pos,
             heading: vec2(dir.0 as f32, dir.1 as f32).angle(),
             speed: 0.0,
             family,
-            path: vec![at],
+            path: vec![pos],
             done: 0.0,
             dest: cell,
             dir,
             trips: 0,
             for_truck: false,
         };
-        if plan_next(&mut self.rng, city, &mut car, tuning, None) {
+        let planned = plan_next(&mut self.rng, city, &mut car, tuning, None);
+        if planned {
             car.speed = tuning.cruise * 0.5;
             self.cars.push(car);
         }
+        planned
     }
 
     /// Puts a car on `cell`, going `dir`, with its first trip to `to`, and
@@ -287,51 +327,55 @@ impl Traffic {
         Some(id)
     }
 
-    /// A step: the cars far behind the truck and out of view go, new ones
-    /// come out of view, and each car drives a step along its way, slowing
-    /// for bends and for what is ahead, but never into `truck`, which moves
-    /// at `velocity`. `way` is points of the way the truck will go next, ahead
-    /// of its nose: a car on it, that does not face the truck, drives on out
-    /// of it rather than stop for the truck, which waits for it.
-    pub fn step(&mut self, city: &City, truck: &TurnedBox, velocity: Vec2, way: &[Vec2], view: Rect, tuning: &TrafficTuning) {
-        let far = (tuning.reach as f32 + 4.0) * CELL;
-        let seen = grow(view, CELL);
-        self.cars.retain(|car| (car.pos - truck.middle).length() < far || seen.contains(car.pos));
-        self.fill(city, truck.middle, view, tuning, false);
+    /// A step: the cars far from every player's truck and out of view go, new
+    /// ones come out of view, and each car drives a step along its way,
+    /// slowing for bends and for what is ahead, but never into a truck.
+    pub fn step(&mut self, city: &City, trucks: &[Rolling], watches: &[Watch], tuning: &TrafficTuning) {
+        self.cars.retain(|car| watches.iter().any(|watch| watch.keeps(car.pos, tuning)));
+        let middles: Vec<Vec2> = trucks.iter().map(|truck| truck.body.middle).collect();
+        for at in 0..watches.len() {
+            self.fill(city, watches, at, &middles, tuning, false);
+        }
 
-        let blobs = self.blobs(truck, velocity);
+        let blobs = self.blobs(trucks);
         // What is on each car's way, the nearest first, from where all stand
         // at the start of the step.
         let hits: Vec<Vec<(f32, Owner)>> = (self.cars.iter())
             .map(|car| hits_ahead(car, &blobs, look_for(car, tuning)))
             .collect();
         let index_of = |id: u32| self.cars.iter().position(|car| car.id == id);
-        let (truck_forward, _) = truck.axes();
-        // What each car would stop for: all it meets, but the truck where the
+        // What each car would stop for: all it meets, but a truck where the
         // car is in the truck's way and drives on out of it.
         let stops: Vec<Vec<(f32, Owner)>> = (self.cars.iter().zip(&hits))
             .map(|(car, hits)| {
-                let goes_on = in_way(car, way, truck.half.y) && car.forward().dot(truck_forward) > -0.5;
-                hits.iter().filter(|&&(_, owner)| owner != Owner::Truck || !goes_on).copied().collect()
+                let goes_on = |truck: &Rolling| in_way(car, &truck.way, truck.body.half.y) && car.forward().dot(truck.body.axes().0) > -0.5;
+                (hits.iter())
+                    .filter(|&&(_, owner)| match owner {
+                        Owner::Truck(at) => !goes_on(&trucks[at]),
+                        Owner::Car(_) => true,
+                    })
+                    .copied()
+                    .collect()
             })
             .collect();
-        // Who each waits for first: a car, by its index, the truck, or none.
-        // The truck waits for the car the auto-steer last slowed for.
-        let truck_next = self.truck_waits_for.and_then(index_of);
+        // Who each waits for first: a car, by its index, a truck, by its place
+        // past the cars, or none. A truck waits for the car its auto-steer last
+        // slowed for.
+        let cars = self.cars.len();
         let next_of = |node: usize| -> Option<usize> {
-            if node == TRUCK_NODE {
-                return truck_next;
+            if node >= cars {
+                return trucks[node - cars].waits_for.and_then(index_of);
             }
             match stops[node].first() {
                 Some(&(_, Owner::Car(id))) => index_of(id),
-                Some((_, Owner::Truck)) => Some(TRUCK_NODE),
+                Some(&(_, Owner::Truck(at))) => Some(cars + at),
                 None => None,
             }
         };
         let mut clear = Vec::with_capacity(self.cars.len());
         for (at, car) in self.cars.iter().enumerate() {
             // Follow who waits for whom. Back round to this car is a ring
-            // that would wait for good: in one through the truck the car that
+            // that would wait for good: in one through a truck the car that
             // waits for the truck goes, and in one of cars alone the lowest id.
             let mut chain = vec![at];
             let mut next = next_of(at);
@@ -343,10 +387,10 @@ impl Traffic {
             // Of a ring of cars alone, the one that goes first, if one does.
             // Where every car of it has the next one's body on its way, each
             // goes through it as far as it can without moving into it.
-            let goes = (ring && !chain.contains(&TRUCK_NODE)).then(|| self.goes_first(&chain, &blobs, tuning));
+            let goes = (ring && chain.iter().all(|&node| node < cars)).then(|| self.goes_first(&chain, &blobs, tuning));
             let through = goes == Some(None);
             let skip = match chain.get(1) {
-                Some(&TRUCK_NODE) if ring => Some(Owner::Truck),
+                Some(&truck) if truck >= cars => ring.then_some(Owner::Truck(truck - cars)),
                 Some(&other) if through || goes == Some(Some(at)) => Some(Owner::Car(self.cars[other].id)),
                 _ => None,
             };
@@ -370,7 +414,7 @@ impl Traffic {
         }
         for (at, clear) in clear.into_iter().enumerate() {
             let room = match clear {
-                Some((distance, Owner::Truck)) => Some(distance - TRUCK_ROOM),
+                Some((distance, Owner::Truck(_))) => Some(distance - TRUCK_ROOM),
                 Some((distance, Owner::Car(_))) => Some(distance),
                 None => None,
             };
@@ -381,9 +425,13 @@ impl Traffic {
                 .filter(|&(other, car)| other != at && (car.pos - pos).length() < 3.0 * CAR_HALF.x)
                 .map(|(_, car)| (car.id, car.body()))
                 .collect();
+            let beside: Vec<(usize, TurnedBox)> = (trucks.iter().enumerate())
+                .filter(|(_, truck)| (truck.body.middle - pos).length() < truck.body.half.x + truck.body.half.y + 3.0 * CAR_HALF.x)
+                .map(|(at, truck)| (at, truck.body))
+                .collect();
             let car = &mut self.cars[at];
-            let held = drive(car, room, truck, &near, tuning);
-            car.for_truck = held == Some(Owner::Truck) || matches!(clear, Some((_, Owner::Truck)));
+            let held = drive(car, room, &beside, &near, tuning);
+            car.for_truck = matches!(held, Some(Owner::Truck(_))) || matches!(clear, Some((_, Owner::Truck(_))));
             if car.left() < PLANNED {
                 plan_next(&mut self.rng, city, car, tuning, None);
             }
@@ -404,29 +452,32 @@ impl Traffic {
         (0..ring.len()).filter(|&k| free[k]).map(|k| ring[k]).min_by_key(|&at| self.cars[at].id)
     }
 
-    /// The round parts of the truck and of each car, which ways are checked
-    /// against: the truck as five along its length, and where it will be in
+    /// The round parts of each truck and of each car, which ways are checked
+    /// against: a truck as five along its length, and where it will be in
     /// the next second; a car as two, and one ahead of it where it will soon be.
-    fn blobs(&self, truck: &TurnedBox, velocity: Vec2) -> Vec<Blob> {
-        let mut blobs = Vec::with_capacity(self.cars.len() * 3 + 8);
-        let (forward, _) = truck.axes();
-        let reach = truck.half.x - truck.half.y;
-        for along in [-reach, -reach / 2.0, 0.0, reach / 2.0, reach] {
-            blobs.push(Blob {
-                at: truck.middle + forward * along,
-                radius: truck.half.y + 1.0,
-                owner: Owner::Truck,
-                soon: None,
-            });
-        }
-        if velocity.length() > 20.0 {
-            for seconds in TRUCK_SOON {
+    fn blobs(&self, trucks: &[Rolling]) -> Vec<Blob> {
+        let mut blobs = Vec::with_capacity(self.cars.len() * 3 + trucks.len() * 8);
+        for (at, Rolling { body, velocity, .. }) in trucks.iter().enumerate() {
+            let owner = Owner::Truck(at);
+            let (forward, _) = body.axes();
+            let reach = body.half.x - body.half.y;
+            for along in [-reach, -reach / 2.0, 0.0, reach / 2.0, reach] {
                 blobs.push(Blob {
-                    at: truck.middle + velocity * seconds,
-                    radius: truck.half.y + 1.0,
-                    owner: Owner::Truck,
-                    soon: Some(velocity.normalized()),
+                    at: body.middle + forward * along,
+                    radius: body.half.y + 1.0,
+                    owner,
+                    soon: None,
                 });
+            }
+            if velocity.length() > 20.0 {
+                for seconds in TRUCK_SOON {
+                    blobs.push(Blob {
+                        at: body.middle + *velocity * seconds,
+                        radius: body.half.y + 1.0,
+                        owner,
+                        soon: Some(velocity.normalized()),
+                    });
+                }
             }
         }
         for car in &self.cars {
@@ -483,7 +534,7 @@ impl Traffic {
     }
 
     /// What must hold of the cars, or what is wrong.
-    pub fn check(&self, city: &City, truck: &TurnedBox) -> Result<(), String> {
+    pub fn check(&self, city: &City, trucks: &[TurnedBox]) -> Result<(), String> {
         let mut ids: Vec<u32> = Vec::with_capacity(self.cars.len());
         for car in &self.cars {
             let id = car.id;
@@ -500,8 +551,8 @@ impl Traffic {
             if car.path.is_empty() || !(0.0..=length(&car.path) + 0.01).contains(&car.done) {
                 return Err(format!("car {id} is {} along a way of {}", car.done, length(&car.path)));
             }
-            if way_out_of_box(truck, &car.body()).is_some() {
-                return Err(format!("car {id} at {:?} is inside the truck at {:?}", car.pos, truck.middle));
+            if let Some(truck) = trucks.iter().find(|truck| way_out_of_box(truck, &car.body()).is_some()) {
+                return Err(format!("car {id} at {:?} is inside a truck at {:?}", car.pos, truck.middle));
             }
             if id >= self.ids.count() {
                 return Err(format!("car {id} has an id not given out yet, {} were", self.ids.count()));
@@ -608,11 +659,11 @@ fn first_hit(path: &[Vec2], from: f32, look: f32, width: f32, blobs: &[Blob]) ->
 
 /// Drives a car a step: toward `cruise`, slower for the bends ahead, and
 /// stopped `gap` short of what is `clear` pixels ahead of its nose. It holds
-/// still rather than move into the truck, or farther into one of the cars
+/// still rather than move into one of `trucks`, or farther into one of the cars
 /// `near` it that is ahead of its middle, and then says which held it. A car
 /// behind is not ahead of it: its rear, which swings out round a bend, may
 /// touch one that follows too close, which keeps clear of it in turn.
-fn drive(car: &mut Car, clear: Option<f32>, truck: &TurnedBox, near: &[(u32, TurnedBox)], tuning: &TrafficTuning) -> Option<Owner> {
+fn drive(car: &mut Car, clear: Option<f32>, trucks: &[(usize, TurnedBox)], near: &[(u32, TurnedBox)], tuning: &TrafficTuning) -> Option<Owner> {
     let mut most = tuning.cruise.min(bends_ahead(car, tuning));
     if let Some(clear) = clear {
         most = most.min((2.0 * tuning.brake * (clear - tuning.gap).max(0.0)).sqrt());
@@ -636,8 +687,8 @@ fn drive(car: &mut Car, clear: Option<f32>, truck: &TurnedBox, near: &[(u32, Tur
         car.heading = toward.angle();
     }
     let body = car.body();
-    let held = if way_out_of_box(truck, &body).is_some() {
-        Some(Owner::Truck)
+    let held = if let Some(&(at, _)) = trucks.iter().find(|(_, truck)| way_out_of_box(truck, &body).is_some()) {
+        Some(Owner::Truck(at))
     } else {
         (near.iter().zip(&depths))
             .find(|&((_, other), &was)| was.is_some_and(|was| depth(&body, other) > was.max(TOUCH) + 0.01))

@@ -41,8 +41,8 @@ fn grid() -> World {
     tuning.traffic.count = 0;
     let mut world = World::in_city(1, tuning, common::city(&rows));
     // The truck out of the way, in the bottom-right corner, facing north.
-    world.truck = Truck::parked(middle_of((23, 11)), -std::f32::consts::FRAC_PI_2);
-    world.camera = world.camera_target();
+    world.players[0].truck = Truck::parked(middle_of((23, 11)), -std::f32::consts::FRAC_PI_2);
+    world.seats[0].camera = world.camera_target(0);
     world
 }
 
@@ -124,17 +124,17 @@ fn a_trip_turns_only_where_it_must_and_never_turns_back() {
 fn a_car_stops_short_of_the_truck_in_its_lane_and_goes_on_when_it_leaves() {
     let mut world = grid();
     // The truck parked in the eastbound lane of the top street.
-    world.truck = Truck::parked(vec2(8.5 * CELL, 48.0), 0.0);
+    world.players[0].truck = Truck::parked(vec2(8.5 * CELL, 48.0), 0.0);
     let id = add(&mut world, (2, 0), EAST, (16, 0));
     let events = run(&mut world, 300);
     let stopped = car(&world, id);
     assert!(stopped.speed < 1.0, "it stops: {}", stopped.speed);
-    let gap = (world.truck.pos.x - HALF.x) - (stopped.pos.x + CAR_HALF.x);
+    let gap = (world.players[0].truck.pos.x - HALF.x) - (stopped.pos.x + CAR_HALF.x);
     let tuning = &world.tuning.traffic;
     assert!((tuning.gap..tuning.gap + 60.0).contains(&gap), "{gap} pixels short of the truck");
     assert!(!events.iter().any(|event| matches!(event, Event::Bumped { .. })));
     // The truck goes: the car drives on past where it stood.
-    world.truck = Truck::parked(middle_of((23, 11)), 0.0);
+    world.players[0].truck = Truck::parked(middle_of((23, 11)), 0.0);
     run(&mut world, 240);
     assert!(car(&world, id).pos.x > 9.0 * CELL, "{:?}", car(&world, id).pos);
 }
@@ -142,7 +142,7 @@ fn a_car_stops_short_of_the_truck_in_its_lane_and_goes_on_when_it_leaves() {
 #[test]
 fn a_car_follows_the_car_ahead_and_stops_behind_it() {
     let mut world = grid();
-    world.truck = Truck::parked(vec2(10.5 * CELL, 48.0), 0.0);
+    world.players[0].truck = Truck::parked(vec2(10.5 * CELL, 48.0), 0.0);
     let front = add(&mut world, (4, 0), EAST, (16, 0));
     let back = add(&mut world, (1, 0), EAST, (16, 0));
     let mut least = f32::MAX;
@@ -163,7 +163,7 @@ fn the_truck_bumps_off_a_car_and_never_ends_inside_one() {
     world.tuning.traffic.cruise = 0.0;
     let id = add(&mut world, (8, 0), EAST, (16, 0));
     let standing = car(&world, id).pos;
-    world.truck = Truck::parked(vec2(2.5 * CELL, 48.0), 0.0);
+    world.players[0].truck = Truck::parked(vec2(2.5 * CELL, 48.0), 0.0);
     let mut events = Vec::new();
     for step in 1..=360 {
         world.step(&Input { up: true, ..Input::NONE }, &mut events);
@@ -173,7 +173,7 @@ fn the_truck_bumps_off_a_car_and_never_ends_inside_one() {
     }
     assert!(events.iter().any(|event| matches!(event, Event::Bumped { .. })), "it bumped");
     assert_eq!(car(&world, id).pos, standing, "the car was not pushed");
-    assert!(world.truck.pos.x + HALF.x <= standing.x - CAR_HALF.x + 0.5, "the truck at {:?}", world.truck.pos);
+    assert!(world.players[0].truck.pos.x + HALF.x <= standing.x - CAR_HALF.x + 0.5, "the truck at {:?}", world.players[0].truck.pos);
 }
 
 #[test]
@@ -183,8 +183,8 @@ fn a_city_of_cars_fills_the_streets_round_the_truck_but_not_beside_it() {
     assert_eq!(world.traffic.cars.len(), count);
     world.check_invariants().expect("a world in range");
     for car in &world.traffic.cars {
-        assert!((car.pos - world.truck.pos).length() >= 5.0 * CELL, "car {} at {:?}", car.id, car.pos);
-        assert!((car.pos - world.truck.pos).length() <= (world.tuning.traffic.reach as f32 + 1.5) * CELL);
+        assert!((car.pos - world.players[0].truck.pos).length() >= 5.0 * CELL, "car {} at {:?}", car.id, car.pos);
+        assert!((car.pos - world.players[0].truck.pos).length() <= (world.tuning.traffic.reach as f32 + 1.5) * CELL);
     }
     let mut tuning = Tuning::default();
     tuning.traffic.count = 0;
@@ -203,7 +203,7 @@ fn over_three_minutes_the_cars_keep_to_the_road_and_get_where_they_go() {
     // The auto-steer runs the delivery loop, so the cars come and go round a
     // truck that drives through the city.
     let mut world = World::new(1, Tuning::default());
-    world.autosteer = Some(Default::default());
+    world.players[0].autosteer = Some(Default::default());
     let steps = 60 * 180;
     let mut first_seen: BTreeMap<u32, u32> = BTreeMap::new();
     let mut last_seen: BTreeMap<u32, u32> = BTreeMap::new();
@@ -217,7 +217,7 @@ fn over_three_minutes_the_cars_keep_to_the_road_and_get_where_they_go() {
         if let Err(error) = world.check_invariants() {
             panic!("after step {step}: {error}");
         }
-        let truck = world.truck.pos;
+        let truck = world.players[0].truck.pos;
         car_bumps += (events.iter())
             .filter(|event| matches!(event, Event::Bumped { .. }))
             .filter(|_| world.traffic.cars.iter().any(|car| (car.pos - truck).length() < HALF.x + CAR_HALF.x + 4.0))
@@ -275,14 +275,14 @@ fn the_auto_steer_drives_through_traffic_to_each_drop_off() {
         let (from, to) = (SiteId::pickup(number), SiteId::dropoff(number % 6 + 1));
         let cells = city.route_length(from, to).expect("a route");
         let mut world = World::new(u64::from(number), Tuning::default());
-        world.truck = Truck::parked(city.site(from).expect("a site").yard.center(), 0.0);
-        world.camera = world.camera_target();
-        world.target = Some(to);
+        world.players[0].truck = Truck::parked(city.site(from).expect("a site").yard.center(), 0.0);
+        world.seats[0].camera = world.camera_target(0);
+        world.players[0].target = Some(to);
         for dock in &mut world.goods.docks {
             dock.load = None;
             dock.restock = u32::MAX;
         }
-        world.autosteer = Some(Default::default());
+        world.players[0].autosteer = Some(Default::default());
         // The step-5 bound, at 200 pixels a second, half as long again for
         // the traffic.
         let most = ((cells as f32 * CELL / 200.0 + 10.0) * 1.5 * 60.0) as u32;
@@ -293,19 +293,19 @@ fn the_auto_steer_drives_through_traffic_to_each_drop_off() {
             if let Err(error) = world.check_invariants() {
                 panic!("{} to {}, after step {step}: {error}", from.label(), to.label());
             }
-            let truck = world.truck.pos;
+            let truck = world.players[0].truck.pos;
             car_bumps += (events.iter())
                 .filter(|event| matches!(event, Event::Bumped { .. }))
                 .filter(|_| world.traffic.cars.iter().any(|car| (car.pos - truck).length() < HALF.x + CAR_HALF.x + 4.0))
                 .count();
-            if world.in_yard().map(|site| site.id()) == Some(to) {
+            if world.in_yard(0).map(|site| site.id()) == Some(to) {
                 arrived = Some(step);
                 break;
             }
         }
         report.push(format!("{} to {}: {cells} cells, {:?} s", from.label(), to.label(), arrived.map(|step| step as f32 / 60.0)));
         if arrived.is_none() {
-            late.push(format!("{} to {} at {:?}", from.label(), to.label(), world.truck.pos));
+            late.push(format!("{} to {} at {:?}", from.label(), to.label(), world.players[0].truck.pos));
         }
     }
     println!("{}\n{car_bumps} bumps into cars", report.join("\n"));
@@ -328,7 +328,7 @@ fn the_cars_in_view_are_drawn_and_no_others() {
     let mut list = DrawList::new();
     world.draw(&mut list);
     let drawn: std::collections::BTreeSet<u32> = list.tagged("car").filter_map(|command| command.tag.map(|tag| tag.id)).collect();
-    let seen = friendshipping::look::grow(world.view(), CELL);
+    let seen = friendshipping::look::grow(world.view(0), CELL);
     let in_view: std::collections::BTreeSet<u32> = (world.traffic.cars.iter())
         .filter(|car| seen.contains(car.pos))
         .map(|car| car.id)
@@ -338,7 +338,7 @@ fn the_cars_in_view_are_drawn_and_no_others() {
 }
 
 #[test]
-fn a_car_off_the_road_or_inside_the_truck_fails_the_check() {
+fn a_car_off_the_road_or_inside_a_truck_fails_the_check() {
     let mut world = grid();
     let id = add(&mut world, (2, 0), EAST, (10, 0));
     world.check_invariants().expect("a car in its lane");
@@ -346,9 +346,9 @@ fn a_car_off_the_road_or_inside_the_truck_fails_the_check() {
     world.traffic.cars[at].pos = middle_of((2, 2));
     let error = world.check_invariants().expect_err("a car on a block");
     assert!(error.contains("off the road"), "{error}");
-    world.traffic.cars[at].pos = world.truck.pos;
+    world.traffic.cars[at].pos = world.players[0].truck.pos;
     let error = world.check_invariants().expect_err("a car in the truck");
-    assert!(error.contains("inside the truck"), "{error}");
+    assert!(error.contains("inside a truck"), "{error}");
 }
 
 /// How far the two cars that are farthest into each other are, and their ids.
@@ -373,7 +373,7 @@ fn round_the_truck_stopped_in_a_crossing_the_cars_wait_and_never_pile_onto_each_
     // with the truck standing across it at an angle for a minute: cars come
     // from every side, queue for it and cross in front of each other.
     let start = World::new(1, Tuning::default());
-    let (col, row) = ((start.truck.pos.x / CELL) as i64, (start.truck.pos.y / CELL) as i64);
+    let (col, row) = ((start.players[0].truck.pos.x / CELL) as i64, (start.players[0].truck.pos.y / CELL) as i64);
     let city = &start.city;
     let crossings: Vec<Spot> = (row - 12..row + 12)
         .flat_map(|r| (col - 12..col + 12).map(move |c| (c, r)))
@@ -383,8 +383,8 @@ fn round_the_truck_stopped_in_a_crossing_the_cars_wait_and_never_pile_onto_each_
     assert_eq!(crossings.len(), 3);
     for (seed, &crossing) in crossings.iter().enumerate() {
         let mut world = World::new(seed as u64 + 1, Tuning::default());
-        world.truck = Truck::parked(middle_of(crossing), 0.6);
-        world.camera = world.camera_target();
+        world.players[0].truck = Truck::parked(middle_of(crossing), 0.6);
+        world.seats[0].camera = world.camera_target(0);
         let (mut deepest, mut waited) = ((0.0, 0, 0), 0);
         for step in 1..=60 * 60 {
             world.step(&Input::NONE, &mut Vec::new());

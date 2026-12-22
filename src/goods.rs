@@ -104,21 +104,26 @@ pub enum Handled {
     Delivered { load: Load, at: SiteId, pay: u32 },
 }
 
-/// The goods of the game: the docks of the pickups, the load on the truck,
-/// what has been paid, and the ids loads are given.
+/// What one player hauls: the load on their truck, and what they were paid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Haul {
+    /// The load on the truck.
+    pub cargo: Option<Load>,
+    /// The currency the player has, and all they ever earned.
+    pub money: u32,
+    pub earned: u32,
+    pub pickups: u32,
+    pub deliveries: u32,
+}
+
+/// The goods every truck draws on: the docks of the pickups, and the ids loads
+/// are given.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Goods {
     /// One dock for each pickup, in the order of their numbers.
     pub docks: Vec<Dock>,
-    /// The load on the truck.
-    pub cargo: Option<Load>,
-    /// The currency the player has.
-    pub money: u32,
-    pub pickups: u32,
-    pub deliveries: u32,
-    /// The last delivery: where, what it paid and on which step, for the HUD.
-    pub paid: Option<Paid>,
     /// Steps since the start.
     pub tick: u32,
     pub ids: Ids,
@@ -138,11 +143,6 @@ impl Goods {
     pub fn new(city: &City, rng: &mut Rng, tuning: &LoadTuning) -> Goods {
         let mut goods = Goods {
             docks: Vec::new(),
-            cargo: None,
-            money: 0,
-            pickups: 0,
-            deliveries: 0,
-            paid: None,
             tick: 0,
             ids: Ids::new(),
         };
@@ -198,34 +198,36 @@ impl Goods {
         made
     }
 
-    /// Loads or unloads a truck that is in the yard of `site` and slow enough.
-    pub fn handle(&mut self, city: &City, site: SiteId, speed: f32, tuning: &LoadTuning) -> Option<Handled> {
+    /// Loads or unloads a truck that is in the yard of `site` and slow enough,
+    /// `haul` its player's. A delivery pays `share` of the full pay.
+    pub fn handle(&mut self, city: &City, site: SiteId, speed: f32, haul: &mut Haul, share: f32, tuning: &LoadTuning) -> Option<Handled> {
         if speed >= tuning.load_speed {
             return None;
         }
-        match (site.kind, self.cargo) {
+        match (site.kind, haul.cargo) {
             (SiteKind::Pickup, None) => {
                 let at = self.docks.iter().position(|dock| dock.site == site)?;
                 let load = self.docks[at].load.take()?;
                 self.docks[at].restock = steps(tuning.restock);
-                self.cargo = Some(load);
-                self.pickups += 1;
+                haul.cargo = Some(load);
+                haul.pickups += 1;
                 Some(Handled::PickedUp(load))
             }
             (SiteKind::Dropoff, Some(load)) => {
-                let pay = pay(city, &load, site, tuning)?;
-                self.cargo = None;
-                self.money = self.money.saturating_add(pay);
-                self.deliveries += 1;
-                self.paid = Some(Paid { site, pay, tick: self.tick });
+                let pay = (pay(city, &load, site, tuning)? as f32 * share).round() as u32;
+                haul.cargo = None;
+                haul.money = haul.money.saturating_add(pay);
+                haul.earned = haul.earned.saturating_add(pay);
+                haul.deliveries += 1;
                 Some(Handled::Delivered { load, at: site, pay })
             }
             _ => None,
         }
     }
 
-    /// Whatever must never be true of the goods, as one sentence.
-    pub fn check(&self, city: &City) -> Result<(), String> {
+    /// Whatever must never be true of the goods, with `carried` the loads on
+    /// the trucks, as one sentence.
+    pub fn check(&self, city: &City, carried: &[Load]) -> Result<(), String> {
         let pickups = pickups(city);
         let docked: Vec<SiteId> = self.docks.iter().map(|dock| dock.site).collect();
         if docked != pickups {
@@ -244,7 +246,7 @@ impl Goods {
                 ids.push(load.id);
             }
         }
-        for load in self.docks.iter().filter_map(|dock| dock.load).chain(self.cargo) {
+        for load in self.docks.iter().filter_map(|dock| dock.load).chain(carried.iter().copied()) {
             if city.site(load.from).is_none_or(|site| site.kind != SiteKind::Pickup) {
                 return Err(format!("load {} was made at {}, not a pickup of the city", load.id, load.from.label()));
             }
@@ -262,10 +264,13 @@ impl Goods {
                 return Err(format!("load {} has an id not given out yet, {} were", load.id, self.ids.count()));
             }
         }
-        if let Some(load) = self.cargo
-            && ids.contains(&load.id)
-        {
-            return Err(format!("load {} is on the truck and at a dock at once", load.id));
+        for (at, load) in carried.iter().enumerate() {
+            if ids.contains(&load.id) {
+                return Err(format!("load {} is on a truck and at a dock at once", load.id));
+            }
+            if carried[..at].iter().any(|other| other.id == load.id) {
+                return Err(format!("load {} is on two trucks", load.id));
+            }
         }
         ids.sort_unstable();
         if ids.windows(2).any(|pair| pair[0] == pair[1]) {
