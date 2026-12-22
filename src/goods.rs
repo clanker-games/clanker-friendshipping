@@ -2,7 +2,9 @@
 //! at a time, of type A, for any drop-off, or B, for one drop-off only, with a
 //! rarity roll. A truck that stops in a pickup's yard with its trailer empty
 //! takes the load there; one that stops in the yard of a drop-off that takes
-//! its load delivers it and is paid `base × L × m_type × (1 + r)`.
+//! its load delivers it and is paid `base × L × m_type × (1 + r) × (1 + n)`.
+//! `n` is the neglect bonus: it grows while a load waits at its pickup, and
+//! stays what it was once a truck has the load.
 //!
 //! A load waits at its pickup as a crate. A type A crate is plain cardboard,
 //! for any drop-off. Each drop-off has a color of the goods colors, RF 1 the
@@ -32,6 +34,14 @@ pub struct LoadTuning {
     /// The pay of each type, `m_type`.
     pub pay_a: f32,
     pub pay_b: f32,
+    /// The neglect bonus, `n`: a load that has waited `neglect_after` seconds
+    /// at its pickup gains this much a minute, up to `neglect_max`.
+    pub neglect_after: f32,
+    pub neglect: f32,
+    pub neglect_max: f32,
+    /// How many pixels a second along the road the delivery board reckons its
+    /// times by.
+    pub pace: f32,
     /// Slower than this many pixels a second in a yard, a truck loads or
     /// unloads. Set it high and a truck loads as it drives through.
     pub load_speed: f32,
@@ -68,8 +78,12 @@ pub struct Load {
     pub to: Option<SiteId>,
     /// The rarity roll, `r`, from 0 up to the tuning's `rarity`.
     pub rarity: f32,
-    /// The step it was made on, for the neglect bonus of step 7.
+    /// The step it was made on.
     pub made: u32,
+    /// The steps it has waited at its pickup, for the neglect bonus. Saves of
+    /// v0.3 have none.
+    #[serde(default)]
+    pub waited: u32,
 }
 
 impl Load {
@@ -169,6 +183,7 @@ impl Goods {
             to,
             rarity: rng.f32() * tuning.rarity.max(0.0),
             made: self.tick,
+            waited: 0,
         }
     }
 
@@ -177,16 +192,18 @@ impl Goods {
         self.docks.iter().find(|dock| dock.site == site)
     }
 
-    /// A step of the docks: the steps count down at each empty one, and a load
-    /// is made where they run out. Gives the loads made.
+    /// A step of the docks: each load there has waited a step more, the steps
+    /// count down at each empty one, and a load is made where they run out.
+    /// Gives the loads made.
     pub fn restock(&mut self, city: &City, rng: &mut Rng, tuning: &LoadTuning) -> Vec<Load> {
         self.tick += 1;
         let mut made = Vec::new();
         for at in 0..self.docks.len() {
-            let dock = self.docks[at];
-            if dock.load.is_some() {
+            if let Some(load) = &mut self.docks[at].load {
+                load.waited = load.waited.saturating_add(1);
                 continue;
             }
+            let dock = self.docks[at];
             if dock.restock > 1 {
                 self.docks[at].restock -= 1;
                 continue;
@@ -260,6 +277,12 @@ impl Goods {
             if !(load.rarity.is_finite() && load.rarity >= 0.0) {
                 return Err(format!("load {} has a rarity of {}", load.id, load.rarity));
             }
+            if load.made.saturating_add(load.waited) > self.tick {
+                return Err(format!(
+                    "load {} was made on step {} and waited {}, past step {}",
+                    load.id, load.made, load.waited, self.tick
+                ));
+            }
             if load.id >= self.ids.count() {
                 return Err(format!("load {} has an id not given out yet, {} were", load.id, self.ids.count()));
             }
@@ -281,7 +304,7 @@ impl Goods {
 }
 
 /// What a load pays at the drop-off `at`, or `None` if `at` does not take it
-/// or no road joins the two: `base × L × m_type × (1 + r)`, rounded.
+/// or no road joins the two: `base × L × m_type × (1 + r) × (1 + n)`, rounded.
 pub fn pay(city: &City, load: &Load, at: SiteId, tuning: &LoadTuning) -> Option<u32> {
     if !load.goes_to(at) {
         return None;
@@ -291,8 +314,15 @@ pub fn pay(city: &City, load: &Load, at: SiteId, tuning: &LoadTuning) -> Option<
         GoodsKind::A => tuning.pay_a,
         GoodsKind::B => tuning.pay_b,
     };
-    let pay = tuning.base * cells as f32 * kind * (1.0 + load.rarity);
+    let pay = tuning.base * cells as f32 * kind * (1.0 + load.rarity) * (1.0 + neglect(load, tuning));
     Some(pay.round().max(0.0) as u32)
+}
+
+/// The neglect bonus of a load, `n`: nothing for the first `neglect_after`
+/// seconds it waits, then `neglect` a minute, up to `neglect_max`.
+pub fn neglect(load: &Load, tuning: &LoadTuning) -> f32 {
+    let minutes = (load.waited as f32 * DT - tuning.neglect_after).max(0.0) / 60.0;
+    (minutes * tuning.neglect).clamp(0.0, tuning.neglect_max.max(0.0))
 }
 
 /// The city's pickups and its drop-offs, each by number.

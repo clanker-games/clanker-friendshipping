@@ -87,6 +87,7 @@ fn load(to: Option<SiteId>) -> Load {
         to,
         rarity: 0.1,
         made: 0,
+        waited: 0,
     }
 }
 

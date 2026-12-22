@@ -58,7 +58,7 @@ pub struct Player {
     pub haul: Haul,
     /// What they paid into the bank.
     pub given: u32,
-    /// The site the GPS shows the way to, if any: `start` picks the next.
+    /// The site the GPS shows the way to, if any, picked on the delivery board.
     pub target: Option<SiteId>,
     /// Pixels the truck has driven, and the bumps it has had.
     pub distance: f64,
@@ -149,6 +149,8 @@ pub struct Seat {
     pub camera: Vec2,
     /// The input of the last step, for `newly_pressed`.
     pub prev_input: Input,
+    /// The site marked on the delivery board, while it is open.
+    pub board: Option<SiteId>,
 }
 
 impl Seat {
@@ -234,6 +236,7 @@ impl World {
             member,
             camera: Vec2::ZERO,
             prev_input: input,
+            board: None,
         };
         self.seats[seat].camera = self.camera_target(at);
         self.fill_round(seat);

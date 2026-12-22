@@ -7,7 +7,7 @@ Until 2026-12-22 the world was one SpacetimeDB database that a module of the gam
 ## What the game does
 
 - `step_players` is the whole of it: every client steps every truck and every car from everyone's inputs, so there is no server's word to wait for and nothing to ask. `Input::member` says who is in each seat.
-- `src/players.rs` keeps what is a member's by member, `World::players`, sixteen long: the truck and where it stands, its load, its cab and palette, the money, what they gave the bank, the GPS's target. What is of the session is by seat, `World::seats`: who is in it, their view, their last input.
+- `src/players.rs` keeps what is a member's by member, `World::players`, sixteen long: the truck and where it stands, its load, its cab and palette, the money, what they gave the bank, the GPS's target. What is of the session is by seat, `World::seats`: who is in it, their view, their last input, their delivery board.
 - **A new member** begins on the road nearest the city's start with room for any rig and no truck within two cells, in a cab of the next color.
 - **A member who is away** has a bot at the wheel while anyone else is in: the same auto-steer that `X` turns on, for `[world] bot_pay`, half, of the pay. After a delivery it picks one of the `bot_sites` nearest pickups with a load. A member who comes back has the truck where it is, the auto-steer off. While nobody is in, every truck stands still.
 - **The cars** are one list, each near someone who is in: `[traffic] count` round each, up to `most` in the city, shared out evenly. A car never comes where anyone looks, and stops for every truck. Trucks pass through each other.

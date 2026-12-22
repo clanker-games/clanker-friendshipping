@@ -1,7 +1,6 @@
 //! Routes, build step 4: the distance field of each site over the road, the
 //! way it gives from any point, its length on a small map counted by hand and
-//! between every pickup and drop-off of the city, the GPS line, and the target
-//! the `start` button picks.
+//! between every pickup and drop-off of the city, the GPS line, and its target.
 
 mod common;
 
@@ -11,7 +10,7 @@ use engine::prelude::*;
 use friendshipping::city::{CELL, City, SiteId, Use};
 use friendshipping::route::{ENTRY_REACH, Route, middle};
 use friendshipping::truck::Truck;
-use friendshipping::{Event, Tuning, World};
+use friendshipping::{Tuning, World};
 
 /// Ten cells by seven: streets round three blocks a row, DF 1's yard on top of
 /// its warehouse at the top left, RF 1's at the bottom right.
@@ -246,29 +245,11 @@ fn from_anywhere_on_the_road_the_route_walks_down_the_field_to_the_target() {
 }
 
 #[test]
-fn start_picks_the_next_target_and_the_gps_shows_the_way() {
-    let mut world = World::new(1, Tuning::default());
+fn the_gps_starts_on_the_first_pickup_with_a_route_from_the_start() {
+    let world = World::new(1, Tuning::default());
     assert_eq!(world.players[0].target, Some(SiteId::pickup(1)), "the GPS starts on DF 1");
     let route = world.route(0).expect("a route from the start");
     assert_eq!(route.cells[0], Cell::new((world.city.start.x / CELL) as u32, (world.city.start.y / CELL) as u32));
-    // The order: DF 1 to 6, RF 1 to 6, none, and round again.
-    let mut seen = vec![world.players[0].target];
-    let mut events = Vec::new();
-    for _ in 0..13 {
-        world.step(&Input { start: true, ..Input::NONE }, &mut events);
-        world.step(&Input::NONE, &mut events);
-        seen.push(world.players[0].target);
-    }
-    let order: Vec<Option<SiteId>> = (1..=6)
-        .map(SiteId::pickup)
-        .chain((1..=6).map(SiteId::dropoff))
-        .map(Some)
-        .chain([None, Some(SiteId::pickup(1))])
-        .collect();
-    assert_eq!(seen, order);
-    let changes: Vec<&Event> = events.iter().filter(|event| matches!(event, Event::TargetChanged { .. })).collect();
-    assert_eq!(changes.len(), 13, "one a press, none while it is held");
-    assert_eq!(changes[0], &Event::TargetChanged { member: 1, target: Some(SiteId::pickup(2)) });
 }
 
 fn drawn(world: &World) -> DrawList {

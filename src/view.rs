@@ -32,6 +32,7 @@ pub enum Standing {
 /// the way their GPS shows.
 struct Eyes<'a> {
     at: usize,
+    seat: usize,
     view: Rect,
     look: Look<'a>,
     route: Option<(Route, Vec<Vec2>)>,
@@ -48,6 +49,7 @@ impl World {
         });
         let eyes = Eyes {
             at,
+            seat,
             view: self.view(seat),
             look: self.look(at),
             route,
@@ -156,7 +158,7 @@ impl World {
     }
 
     fn draw_city(&self, eyes: &Eyes, d: &mut DrawList) {
-        let Eyes { at: me, view, look, route } = eyes;
+        let Eyes { at: me, view, look, route, .. } = eyes;
         let (me, view) = (*me, *view);
         let p = look.palette;
         d.clear(p.road);
@@ -231,9 +233,10 @@ impl World {
     }
 
     /// The HUD: where the game is and the GPS at the top, the minimap at the
-    /// top right, the speed and the keys at the bottom.
+    /// top right, the speed and the keys at the bottom, or the delivery board
+    /// in their place while it is open.
     fn draw_hud(&self, eyes: &Eyes, d: &mut DrawList) {
-        let Eyes { at: me, view, look, route } = eyes;
+        let Eyes { at: me, seat, view, look, route } = eyes;
         let player = &self.players[*me];
         let palette = look.palette;
         let (ink, paper) = (palette.ink, palette.ink_text);
@@ -264,26 +267,33 @@ impl World {
             );
             label(d, at, &gain, HUD_SCALE, ink, paper, 12);
         }
+        let on_map = route.as_ref().map(|(route, line)| (route.target, line.as_slice()));
+        self.city.draw_minimap(d, look, Self::minimap_frame(), *view, player.truck.pos, on_map);
+        let shared = self.is_shared();
+        if shared {
+            self.draw_others(eyes, d);
+        }
+        if self.seats[*seat].board.is_some() {
+            self.draw_board(*seat, *me, look, d);
+            return;
+        }
+        if shared {
+            self.draw_bank(eyes, d);
+        }
         let speed = format!("{:3.0}", player.truck.speed());
         let bottom = height - HUD_MARGIN - label_height(SPEED_SCALE);
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
         // The bank is for a world with more than one in it.
-        let shared = self.is_shared();
         let keys = if shared {
-            "ARROWS Z BRAKE X AUTO ENTER GPS 1-4 COLORS 5 TRUCK 6 CAB 7 BANK"
+            "ARROWS Z BRAKE X AUTO ENTER LOADS 1-4 COLOR 5 TRUCK 6 CAB 7 BANK"
         } else {
-            "ARROWS Z HANDBRAKE X AUTO ENTER GPS 1-4 PALETTE 5 TRUCK 6 CAB"
+            "ARROWS Z HANDBRAKE X AUTO ENTER LOADS 1-4 PALETTE 5 TRUCK 6 CAB"
         };
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),
             height - HUD_MARGIN - label_height(HUD_SCALE),
         );
         label(d, keys_at, keys, HUD_SCALE, ink, paper, 4);
-        let on_map = route.as_ref().map(|(route, line)| (route.target, line.as_slice()));
-        self.city.draw_minimap(d, look, Self::minimap_frame(), *view, player.truck.pos, on_map);
-        if shared {
-            self.draw_others(eyes, d);
-        }
     }
 }
 
@@ -327,8 +337,7 @@ impl World {
         }
     }
 
-    /// The others: a dot each on the minimap, and at the bottom right who the
-    /// player is, how many are in and what the bank has.
+    /// The others: a dot each on the minimap.
     fn draw_others(&self, eyes: &Eyes, d: &mut DrawList) {
         let p = eyes.look.palette;
         let frame = World::minimap_frame();
@@ -339,6 +348,12 @@ impl World {
             d.ellipse(dot, 3.5, 3.5, p.ink).tag("minimap", 9);
             d.ellipse(dot, 2.0, 2.0, color).tag("minimap", 9);
         }
+    }
+
+    /// At the bottom right: who the player is, how many are in and what the
+    /// bank has.
+    fn draw_bank(&self, eyes: &Eyes, d: &mut DrawList) {
+        let p = eyes.look.palette;
         let (width, height) = (Self::CANVAS_SIZE.0 as f32, Self::CANVAS_SIZE.1 as f32);
         let players = self.seats.iter().filter(|seat| seat.member > 0).count();
         let plural = if players == 1 { "" } else { "S" };

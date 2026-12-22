@@ -1,16 +1,21 @@
 //! How often the auto-steer gets from each pickup to a drop-off through the
 //! traffic: `cargo run --release -p tools --example drives -- SEEDS`. Prints the
-//! drives that took too long, how many bumped into cars, and the mean time.
+//! drives that took too long, how many bumped into cars, the mean time, and the
+//! speed along the route, which `[loads] pace` in `tuning.toml` is.
 use engine::prelude::*;
 use friendshipping::city::{CELL, City, SiteId};
 use friendshipping::truck::{Rig, Truck, Vehicle};
 use friendshipping::{Tuning, World};
 
+/// A drive's seed and pickup, its seconds and the pixels of its route if it got
+/// there, its bumps, and where the truck ended.
+type Drive = (u64, u32, Option<(f32, f32)>, u32, Vec2);
+
 fn main() {
     let seeds: u64 = std::env::args().nth(1).and_then(|seeds| seeds.parse().ok()).unwrap_or(10);
     let city = City::load();
     for vehicle in [Vehicle::Truck, Vehicle::Semi] {
-        let results: Vec<(u64, u32, Option<f32>, u32, Vec2)> = std::thread::scope(|scope| {
+        let results: Vec<Drive> = std::thread::scope(|scope| {
             let drives: Vec<_> = (0..6)
                 .map(|lane| {
                     let city = &city;
@@ -19,13 +24,14 @@ fn main() {
                 .collect();
             drives.into_iter().flat_map(|drive| drive.join().expect("a drive")).collect()
         });
-        let there: Vec<f32> = results.iter().filter_map(|result| result.2).collect();
+        let there: Vec<(f32, f32)> = results.iter().filter_map(|result| result.2).collect();
         let bumps: u32 = results.iter().map(|result| result.3).sum();
         println!(
-            "{vehicle:?}: {} of {} there, {:.1} s each, {bumps} bumps",
+            "{vehicle:?}: {} of {} there, {:.1} s each, {:.0} pixels a second, {bumps} bumps",
             there.len(),
             results.len(),
-            there.iter().sum::<f32>() / there.len().max(1) as f32
+            there.iter().map(|drive| drive.0).sum::<f32>() / there.len().max(1) as f32,
+            there.iter().map(|drive| drive.1).sum::<f32>() / there.iter().map(|drive| drive.0).sum::<f32>()
         );
         for (seed, number, _, _, at) in results.iter().filter(|result| result.2.is_none()).take(8) {
             println!("  late: seed {seed} DF {number} at {:.0},{:.0}", at.x, at.y);
@@ -33,7 +39,7 @@ fn main() {
     }
 }
 
-fn drive(city: &City, vehicle: Vehicle, seed: u64, number: u32) -> (u64, u32, Option<f32>, u32, Vec2) {
+fn drive(city: &City, vehicle: Vehicle, seed: u64, number: u32) -> Drive {
     let (from, to) = (SiteId::pickup(number), SiteId::dropoff((number + seed as u32) % 6 + 1));
     let cells = city.route_length(from, to).expect("a route");
     let tuning = Tuning { vehicle, ..Tuning::default() };
@@ -51,7 +57,7 @@ fn drive(city: &City, vehicle: Vehicle, seed: u64, number: u32) -> (u64, u32, Op
     for step in 1..=most {
         world.step(&Input::NONE, &mut Vec::new());
         if world.in_yard(0).map(|site| site.id()) == Some(to) {
-            return (seed, number, Some(step as f32 / 60.0), world.players[0].bumps, world.players[0].truck.pos);
+            return (seed, number, Some((step as f32 / 60.0, cells as f32 * CELL)), world.players[0].bumps, world.players[0].truck.pos);
         }
     }
     (seed, number, None, world.players[0].bumps, world.players[0].truck.pos)

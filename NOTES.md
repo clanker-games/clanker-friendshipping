@@ -11,7 +11,11 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- A load that waits pays more: after a minute at its pickup its pay starts to rise, up to twice as much.
+
 ## Interface
+
+- Enter opens the delivery board: every load with its pay, its distance and about how long it takes, or, with a load on, the drop-offs that take it. Pick one with Up, Down and Enter or with its number, and the GPS goes there. It takes the place of stepping through the sites with Enter.
 
 ## Fixes
 

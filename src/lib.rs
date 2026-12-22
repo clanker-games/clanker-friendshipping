@@ -1,5 +1,5 @@
-//! FriendShipping IO. So far it is build step 6 of `docs/design.md`, the
-//! delivery loop: one truck drives through a city read from `assets/city.map`,
+//! FriendShipping IO. So far it is build step 7 of `docs/design.md`, the
+//! delivery loop and its board: one truck drives through a city read from `assets/city.map`,
 //! whose buildings stop it, a camera follows it, a minimap shows the whole
 //! city, and a GPS line shows the way along the road to a site. The pickups
 //! make goods; the truck takes a load from one and is paid at a drop-off that
@@ -8,8 +8,8 @@
 //! its own, and give way to it.
 //!
 //! Up is the throttle, Down the brake and then reverse, Left and Right steer,
-//! `a` is the handbrake, `b` turns the auto-steer on and off, `start` picks
-//! the GPS's target, the digit keys 1 to 4 pick the palette, 5 changes the
+//! `a` is the handbrake, `b` turns the auto-steer on and off, `start` opens
+//! the delivery board, where the GPS's target is picked, the digit keys 1 to 4 pick the palette, 5 changes the
 //! vehicle, the small truck or the semi, 6 the cab's color, and 7 pays into
 //! the bank.
 //!
@@ -29,12 +29,14 @@
 //! - [`driver`]: the auto-steer, which turns a route into the buttons a player
 //!   presses.
 //! - [`goods`]: the loads the pickups make, loading, unloading and the pay.
+//! - [`board`]: the delivery board, the loads or drop-offs to drive to next.
 //! - [`traffic`]: the cars that drive round the city, in their lanes.
 //! - [`players`]: who plays, by member and by seat, and the bots of those who
 //!   are away.
 //! - [`view`]: what a player sees: the city round their truck, and the HUD.
 //! - [`street`]: the street screen of step 1, the reference for the look.
 
+pub mod board;
 pub mod city;
 pub mod collide;
 pub mod driver;
@@ -269,16 +271,6 @@ impl World {
         self.city.solids_near(look::grow(truck.body().bounds(), NEAR))
     }
 
-    /// The GPS's next target after `target`: the pickups, the drop-offs, then
-    /// none, and round again.
-    pub fn next_target(&self, target: Option<SiteId>) -> Option<SiteId> {
-        let ids = self.city.site_ids();
-        match target.and_then(|target| ids.iter().position(|&id| id == target)) {
-            Some(at) => ids.get(at + 1).copied(),
-            None => ids.first().copied(),
-        }
-    }
-
     /// The way from the truck of player `at` to their GPS's target, if it has
     /// one and the truck is on the road or near it.
     pub fn route(&self, at: usize) -> Option<Route> {
@@ -458,6 +450,38 @@ impl World {
     fn press(&mut self, seat: usize, at: usize, input: &Input, events: &mut Vec<Event>) {
         let member = at as u8 + 1;
         let pressed = input.newly_pressed(&self.seats[seat].prev_input);
+        // While the board is open its rows have the digits, and Up and Down.
+        let was_open = self.seats[seat].board.is_some();
+        self.press_board(seat, at, &pressed, events);
+        let board = was_open || self.seats[seat].board.is_some();
+        if !was_open {
+            self.press_looks(at, &pressed, events);
+        }
+        if pressed.digit(7) && self.is_shared() {
+            let player = &mut self.players[at];
+            let money = player.haul.money.min(self.tuning.world.gift);
+            if money > 0 {
+                player.haul.money -= money;
+                player.given = player.given.saturating_add(money);
+                self.bank = self.bank.saturating_add(money);
+                events.push(Event::Gave { member, money, bank: self.bank });
+            }
+        }
+        let player = &mut self.players[at];
+        let takes_wheel = (!board && (pressed.up || pressed.down)) || pressed.left || pressed.right || pressed.a;
+        if pressed.b || (player.autosteer.is_some() && takes_wheel) {
+            player.autosteer = if player.autosteer.is_some() { None } else { Some(Default::default()) };
+            events.push(Event::AutoSteer {
+                member,
+                on: player.autosteer.is_some(),
+            });
+        }
+    }
+
+    /// The digit keys of player `at` that change how their game looks: the
+    /// palette, the vehicle and the cab.
+    fn press_looks(&mut self, at: usize, pressed: &Input, events: &mut Vec<Event>) {
+        let member = at as u8 + 1;
         for (digit, palette) in (1..).zip(PaletteName::ALL) {
             if pressed.digit(digit) && palette != self.players[at].palette {
                 self.players[at].palette = palette;
@@ -475,29 +499,16 @@ impl World {
             self.players[at].cab = cab;
             events.push(Event::CabChanged { member, cab });
         }
-        if pressed.digit(7) && self.is_shared() {
-            let player = &mut self.players[at];
-            let money = player.haul.money.min(self.tuning.world.gift);
-            if money > 0 {
-                player.haul.money -= money;
-                player.given = player.given.saturating_add(money);
-                self.bank = self.bank.saturating_add(money);
-                events.push(Event::Gave { member, money, bank: self.bank });
-            }
-        }
-        if pressed.start {
-            let target = self.next_target(self.players[at].target);
-            self.players[at].target = target;
-            events.push(Event::TargetChanged { member, target });
-        }
-        let player = &mut self.players[at];
-        let takes_wheel = pressed.up || pressed.down || pressed.left || pressed.right || pressed.a;
-        if pressed.b || (player.autosteer.is_some() && takes_wheel) {
-            player.autosteer = if player.autosteer.is_some() { None } else { Some(Default::default()) };
-            events.push(Event::AutoSteer {
-                member,
-                on: player.autosteer.is_some(),
-            });
+    }
+
+    /// What player `at` drives by, of the `input` of their seat: while the
+    /// board is open Up and Down move its mark and not the truck.
+    fn wheel(&self, at: usize, input: Input) -> Input {
+        let open = self.seat_of(at).is_some_and(|seat| self.seats[seat].board.is_some());
+        Input {
+            up: input.up && !open,
+            down: input.down && !open,
+            ..input
         }
     }
 
@@ -615,7 +626,7 @@ impl Game for World {
         self.traffic.step(&self.city, &trucks, &watches, &self.tuning.traffic);
         for (&at, line) in here.iter().zip(&lines) {
             let input = self.seat_of(at).map_or(Input::NONE, input_of);
-            self.drive(at, &input, line.as_deref(), events);
+            self.drive(at, &self.wheel(at, input), line.as_deref(), events);
         }
         for load in self.goods.restock(&self.city, &mut self.rng, &self.tuning.loads) {
             events.push(Event::GoodsReady {

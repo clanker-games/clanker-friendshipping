@@ -11,8 +11,10 @@ use std::collections::BTreeSet;
 use engine::prelude::*;
 use friendshipping::city::{City, SiteId, SiteKind};
 use friendshipping::goods::{self, GoodsKind, Load};
+use friendshipping::players::{KeptPlayer, Player};
 use friendshipping::truck::Truck;
 use friendshipping::{Event, Tuning, World};
+use serde::Serialize;
 
 /// Ten cells by seven: DF 1's yard on top of its warehouse at the top left,
 /// RF 1's at the top right and RF 2's at the bottom right.
@@ -55,6 +57,9 @@ fn tuning() -> Tuning {
     loads.pay_a = 1.0;
     loads.pay_b = 3.0;
     loads.load_speed = 40.0;
+    loads.neglect_after = 60.0;
+    loads.neglect = 0.1;
+    loads.neglect_max = 0.5;
     tuning
 }
 
@@ -88,6 +93,7 @@ fn load(world: &mut World, to: Option<SiteId>) -> Load {
         to,
         rarity: 0.1,
         made: 0,
+        waited: 0,
     }
 }
 
@@ -147,7 +153,7 @@ fn a_truck_stopped_in_a_pickup_s_yard_takes_its_load_and_the_gps_turns_to_a_drop
             Event::TargetChanged { member: 1, target: Some(RF1) },
         ]
     );
-    assert_eq!(world.players[0].haul.cargo, Some(waiting));
+    assert_eq!(world.players[0].haul.cargo, Some(Load { waited: 1, ..waiting }));
     assert_eq!(world.goods.docks[0].load, None);
     assert_eq!(world.players[0].haul.pickups, 1);
     assert_eq!(world.players[0].target, Some(RF1));
@@ -158,7 +164,7 @@ fn a_truck_stopped_in_a_pickup_s_yard_takes_its_load_and_the_gps_turns_to_a_drop
     world.goods.docks[0].load = Some(bound);
     park(&mut world, DF1);
     step(&mut world);
-    assert_eq!((world.players[0].haul.cargo, world.players[0].target), (Some(bound), Some(RF2)));
+    assert_eq!((world.players[0].haul.cargo, world.players[0].target), (Some(Load { waited: 1, ..bound }), Some(RF2)));
 }
 
 #[test]
@@ -263,6 +269,103 @@ fn pay_is_base_times_length_times_the_type_times_one_and_the_rarity() {
 }
 
 #[test]
+fn a_load_s_pay_rises_while_it_waits_from_a_minute_on_and_up_to_a_most() {
+    let mut world = in_town();
+    let tuning = tuning().loads;
+    let base = load(&mut world, None);
+    let after = |seconds: u32| Load { waited: seconds * 60, ..base };
+    for (seconds, bonus) in [(0, 0.0), (60, 0.0), (90, 0.05), (120, 0.1), (240, 0.3), (360, 0.5), (3600, 0.5)] {
+        let load = after(seconds);
+        let neglect = goods::neglect(&load, &tuning);
+        assert!((neglect - bonus).abs() < 1e-4, "{neglect} after {seconds} s");
+        let cells = world.city.route_length(DF1, RF2).expect("a road") as f32;
+        let pay = (2.0 * cells * 1.1 * (1.0 + bonus)).round() as u32;
+        assert_eq!(goods::pay(&world.city, &load, RF2, &tuning), Some(pay), "after {seconds} s");
+    }
+    assert!(goods::neglect(&Load { waited: u32::MAX, ..base }, &tuning) <= 0.5);
+}
+
+#[test]
+fn a_load_waits_at_its_pickup_and_no_longer_once_a_truck_has_it() {
+    let mut world = in_town();
+    // Two minutes, all but the last second at once.
+    world.goods.tick = 7140;
+    if let Some(load) = &mut world.goods.docks[0].load {
+        load.waited = 7140;
+    }
+    for _ in 0..60 {
+        step(&mut world);
+    }
+    assert_eq!(world.goods.docks[0].load.expect("a load").waited, 7200);
+    park(&mut world, DF1);
+    step(&mut world);
+    let taken = world.players[0].haul.cargo.expect("the load");
+    assert_eq!(taken.waited, 7201);
+    assert!(goods::neglect(&taken, &world.tuning.loads) > 0.1);
+    for _ in 0..60 {
+        step(&mut world);
+    }
+    assert_eq!(world.players[0].haul.cargo, Some(taken), "it gains nothing on the way");
+    // What it gained is paid.
+    let to = taken.to.unwrap_or(RF1);
+    let pay = goods::pay(&world.city, &taken, to, &world.tuning.loads).expect("pay");
+    let plain = goods::pay(&world.city, &Load { waited: 0, ..taken }, to, &world.tuning.loads).expect("pay");
+    assert!(pay > plain, "{pay} for {plain}");
+    park(&mut world, to);
+    step(&mut world);
+    assert_eq!(world.players[0].haul.money, pay);
+}
+
+#[test]
+fn a_save_of_v0_3_whose_loads_never_waited_still_loads() {
+    #[derive(Serialize)]
+    struct OldLoad {
+        id: u32,
+        kind: GoodsKind,
+        from: SiteId,
+        to: Option<SiteId>,
+        rarity: f32,
+        made: u32,
+    }
+    #[derive(Serialize)]
+    struct OldDock {
+        site: SiteId,
+        load: Option<OldLoad>,
+        restock: u32,
+    }
+    #[derive(Serialize)]
+    struct OldGoods {
+        docks: Vec<OldDock>,
+        tick: u32,
+        ids: Ids,
+    }
+    #[derive(Serialize)]
+    struct OldKept {
+        players: Vec<KeptPlayer>,
+        goods: OldGoods,
+        bank: u32,
+    }
+    let world = World::new(1, Tuning::default());
+    let docks = world.goods.docks.iter().map(|dock| OldDock {
+        site: dock.site,
+        load: dock.load.map(|Load { id, kind, from, to, rarity, made, .. }| OldLoad { id, kind, from, to, rarity, made }),
+        restock: dock.restock,
+    });
+    let old = Save::of(&OldKept {
+        players: world.players.iter().map(Player::keep).collect(),
+        goods: OldGoods {
+            docks: docks.collect(),
+            tick: world.goods.tick,
+            ids: world.goods.ids.clone(),
+        },
+        bank: 0,
+    });
+    assert!(!old.json().contains("waited"));
+    let loaded = World::load(1, Tuning::default(), &old).expect("it loads");
+    assert_eq!(loaded.goods, world.goods);
+}
+
+#[test]
 fn the_crates_the_badges_the_stripe_and_the_hud_show_the_goods() {
     let mut world = in_town();
     let waiting = world.goods.docks[0].load.expect("a load");
@@ -353,6 +456,13 @@ fn a_load_out_of_place_fails_the_check() {
     }
     let error = wrong.check_invariants().expect_err("B to a pickup");
     assert!(error.contains("type B"), "{error}");
+
+    let mut wrong = world.clone();
+    if let Some(load) = &mut wrong.goods.docks[0].load {
+        load.waited = 5;
+    }
+    let error = wrong.check_invariants().expect_err("waited since before the start");
+    assert!(error.contains("waited 5"), "{error}");
 }
 
 #[test]
