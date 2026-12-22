@@ -15,12 +15,17 @@ v0.3, dated today, and commits nothing. -->
 - While you are away and a friend is playing, a bot drives your truck and earns half pay for you.
 - A shared bank: press 7 to pay in $100.
 - Playing alone is saved now.
+- Trucks are faster: the small truck reaches 350, pulls hard up to nine tenths of that and then creeps up to it. Reverse goes up to half as fast as forward.
+- A turn costs much less speed, and more the longer you hold it.
 
 ## Interface
 
 - In a shared world every truck has its number over it, and the map shows everyone.
 
 ## Fixes
+
+- Traffic jams no longer last: when cars at a crossing all wait for each other, one of them leaves.
+- The auto-steer no longer stands behind a jam for good, and clips fewer corners.
 
 # v0.2 · 2026-12-13
 

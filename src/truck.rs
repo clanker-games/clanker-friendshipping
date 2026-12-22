@@ -121,8 +121,12 @@ pub const MAX_SKIDS: usize = 480;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TruckTuning {
-    /// Pixels per second squared, on the throttle.
+    /// Pixels per second squared a truck gains on the throttle, which also
+    /// makes up what the road and the drag take.
     pub accel: f32,
+    /// The share of `max_speed` up to which the throttle pushes in full. Past
+    /// it the push fades, so the truck creeps up to its most.
+    pub ease: f32,
     /// Pixels per second squared, braking either way.
     pub brake: f32,
     /// Pixels per second squared, in reverse.
@@ -141,6 +145,9 @@ pub struct TruckTuning {
     pub pivot: f32,
     /// Sideways speed lost per second: lower slides more.
     pub grip: f32,
+    /// The share of the speed the grip takes in a turn that rolls on forward:
+    /// at 0 a turn costs all of it, at 1 nothing.
+    pub carry: f32,
     /// Speed lost per second, as a share of the speed.
     pub drag: f32,
     /// Pixels per second squared lost to the road, so a truck that coasts stops.
@@ -293,8 +300,12 @@ pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solid
             if along < -STILL {
                 tuning.brake
             } else {
-                // No more than takes it to its most.
-                tuning.accel.min((tuning.max_speed - along).max(0.0) / DT)
+                // In full up to `ease` of its most, then less and less; and
+                // no more than takes it there.
+                let left = (tuning.max_speed - along).max(0.0);
+                let fade = (left / (tuning.max_speed * (1.0 - tuning.ease)).max(1.0)).min(1.0);
+                let lost = tuning.drag * along.max(0.0) + tuning.roll;
+                (tuning.accel * fade * fade + lost).min(left / DT)
             }
         }
         throttle if throttle < 0.0 => {
@@ -319,7 +330,8 @@ pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solid
     }
 
     // Grip takes away part of the speed across the new heading; what is left
-    // is the slide. The handbrake lets go of most of the grip.
+    // is the slide. A truck that rolls forward keeps `carry` of what the grip
+    // takes. The handbrake lets go of most of the grip, and keeps none.
     let grip = if handbrake {
         tuning.handbrake_grip
     } else {
@@ -328,7 +340,11 @@ pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solid
     let forward = truck.forward();
     let ahead = forward * truck.velocity.dot(forward);
     let across = truck.velocity - ahead;
+    let before_grip = truck.speed();
     truck.velocity = ahead + across * (1.0 - (grip * DT).min(1.0));
+    if !handbrake && truck.along() > 0.0 {
+        truck.velocity += forward * ((before_grip - truck.speed()) * tuning.carry);
+    }
 
     let speed = truck.speed();
     if speed > tuning.max_speed {

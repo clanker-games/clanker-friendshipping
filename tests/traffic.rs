@@ -265,52 +265,80 @@ fn over_three_minutes_the_cars_keep_to_the_road_and_get_where_they_go() {
     assert!(car_bumps <= 2, "the truck bumped into cars {car_bumps} times");
 }
 
-#[test]
-fn the_auto_steer_drives_through_traffic_to_each_drop_off() {
-    let city = City::load();
-    let mut report = Vec::new();
-    let mut late = Vec::new();
-    let mut car_bumps = 0;
-    for number in 1..=6 {
-        let (from, to) = (SiteId::pickup(number), SiteId::dropoff(number % 6 + 1));
-        let cells = city.route_length(from, to).expect("a route");
-        let mut world = World::new(u64::from(number), Tuning::default());
-        world.players[0].truck = Truck::parked(city.site(from).expect("a site").yard.center(), 0.0);
-        world.seats[0].camera = world.camera_target(0);
-        world.players[0].target = Some(to);
-        for dock in &mut world.goods.docks {
-            dock.load = None;
-            dock.restock = u32::MAX;
+/// What a drive through the traffic came to: when it was there, if it was in
+/// time, how many cars it bumped into, and where it ended.
+struct Through {
+    name: String,
+    arrived: Option<u32>,
+    car_bumps: usize,
+    at: Vec2,
+}
+
+/// The auto-steer's drive from pickup `number` to a drop-off through the
+/// traffic of `seed`.
+fn drive_through(city: &City, seed: u64, number: u32) -> Through {
+    let (from, to) = (SiteId::pickup(number), SiteId::dropoff((number + seed as u32) % 6 + 1));
+    let cells = city.route_length(from, to).expect("a route");
+    let mut world = World::new(seed, Tuning::default());
+    world.players[0].truck = Truck::parked(city.site(from).expect("a site").yard.center(), 0.0);
+    world.seats[0].camera = world.camera_target(0);
+    world.players[0].target = Some(to);
+    for dock in &mut world.goods.docks {
+        dock.load = None;
+        dock.restock = u32::MAX;
+    }
+    world.players[0].autosteer = Some(Default::default());
+    // The step-5 bound, at 200 pixels a second, half as long again for the
+    // traffic.
+    let most = ((cells as f32 * CELL / 200.0 + 10.0) * 1.5 * 60.0) as u32;
+    let mut through = Through {
+        name: format!("seed {seed}, {} to {}", from.label(), to.label()),
+        arrived: None,
+        car_bumps: 0,
+        at: Vec2::ZERO,
+    };
+    for step in 1..=most {
+        let mut events = Vec::new();
+        world.step(&Input::NONE, &mut events);
+        if let Err(error) = world.check_invariants() {
+            panic!("{}, after step {step}: {error}", through.name);
         }
-        world.players[0].autosteer = Some(Default::default());
-        // The step-5 bound, at 200 pixels a second, half as long again for
-        // the traffic.
-        let most = ((cells as f32 * CELL / 200.0 + 10.0) * 1.5 * 60.0) as u32;
-        let mut arrived = None;
-        for step in 1..=most {
-            let mut events = Vec::new();
-            world.step(&Input::NONE, &mut events);
-            if let Err(error) = world.check_invariants() {
-                panic!("{} to {}, after step {step}: {error}", from.label(), to.label());
-            }
-            let truck = world.players[0].truck.pos;
-            car_bumps += (events.iter())
-                .filter(|event| matches!(event, Event::Bumped { .. }))
-                .filter(|_| world.traffic.cars.iter().any(|car| (car.pos - truck).length() < HALF.x + CAR_HALF.x + 4.0))
-                .count();
-            if world.in_yard(0).map(|site| site.id()) == Some(to) {
-                arrived = Some(step);
-                break;
-            }
-        }
-        report.push(format!("{} to {}: {cells} cells, {:?} s", from.label(), to.label(), arrived.map(|step| step as f32 / 60.0)));
-        if arrived.is_none() {
-            late.push(format!("{} to {} at {:?}", from.label(), to.label(), world.players[0].truck.pos));
+        let truck = world.players[0].truck.pos;
+        through.at = truck;
+        through.car_bumps += (events.iter())
+            .filter(|event| matches!(event, Event::Bumped { .. }))
+            .filter(|_| world.traffic.cars.iter().any(|car| (car.pos - truck).length() < HALF.x + CAR_HALF.x + 4.0))
+            .count();
+        if world.in_yard(0).map(|site| site.id()) == Some(to) {
+            through.arrived = Some(step);
+            break;
         }
     }
-    println!("{}\n{car_bumps} bumps into cars", report.join("\n"));
+    through
+}
+
+#[test]
+fn the_auto_steer_gets_through_the_traffic_every_time_and_no_jam_lasts() {
+    // Ten seeds of traffic for each pickup. Before a jam was made to end, about
+    // one drive in 15 stood in one for good.
+    let city = City::load();
+    let drives: Vec<Through> = std::thread::scope(|scope| {
+        let lanes: Vec<_> = (1..=6)
+            .map(|number| {
+                let city = &city;
+                scope.spawn(move || (1..=10).map(|seed| drive_through(city, seed, number)).collect::<Vec<_>>())
+            })
+            .collect();
+        lanes.into_iter().flat_map(|lane| lane.join().expect("a drive")).collect()
+    });
+    let late: Vec<String> = (drives.iter())
+        .filter(|drive| drive.arrived.is_none())
+        .map(|drive| format!("{} at {:?}", drive.name, drive.at))
+        .collect();
+    let car_bumps: usize = drives.iter().map(|drive| drive.car_bumps).sum();
+    println!("{} drives, {car_bumps} bumps into cars", drives.len());
     assert!(late.is_empty(), "{late:?}");
-    assert!(car_bumps <= 1, "{car_bumps} bumps into cars");
+    assert!(car_bumps <= 10, "{car_bumps} bumps into cars");
 }
 
 #[test]

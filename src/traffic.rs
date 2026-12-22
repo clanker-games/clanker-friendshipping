@@ -49,6 +49,11 @@ pub const BEND: f32 = 26.0;
 /// How much of its way a car has planned ahead before it plans its next trip.
 const PLANNED: f32 = 6.0 * CELL;
 
+/// Seconds a ring of cars that each wait for the next stands, or a car that an
+/// auto-steer waits for, before one goes from the street, so that a jam never
+/// lasts.
+pub const JAM: f32 = 5.0;
+
 /// Room either side of a car's way, past its half width, that must be clear.
 const ROOM: f32 = 2.0;
 
@@ -136,6 +141,10 @@ pub struct Car {
     pub trips: u32,
     /// Whether the nearest thing on its way that it slows for is a truck.
     pub for_truck: bool,
+    /// Steps in a row it has stood in a ring of cars, or of cars and a truck,
+    /// that each wait for the next, or in the way of an auto-steer.
+    #[serde(default)]
+    pub jammed: u32,
 }
 
 impl Car {
@@ -292,6 +301,7 @@ impl Traffic {
             dir,
             trips: 0,
             for_truck: false,
+            jammed: 0,
         };
         let planned = plan_next(&mut self.rng, city, &mut car, tuning, None);
         if planned {
@@ -318,6 +328,7 @@ impl Traffic {
             dir,
             trips: 0,
             for_truck: false,
+            jammed: 0,
         };
         if !plan_next(&mut self.rng, city, &mut car, tuning, Some(to)) {
             return None;
@@ -373,6 +384,7 @@ impl Traffic {
             }
         };
         let mut clear = Vec::with_capacity(self.cars.len());
+        let mut rings = Vec::with_capacity(self.cars.len());
         for (at, car) in self.cars.iter().enumerate() {
             // Follow who waits for whom. Back round to this car is a ring
             // that would wait for good: in one through a truck the car that
@@ -384,6 +396,7 @@ impl Traffic {
                 next = next_of(other);
             }
             let ring = next == Some(at);
+            rings.push(ring);
             // Of a ring of cars alone, the one that goes first, if one does.
             // Where every car of it has the next one's body on its way, each
             // goes through it as far as it can without moving into it.
@@ -432,9 +445,18 @@ impl Traffic {
             let car = &mut self.cars[at];
             let held = drive(car, room, &beside, &near, tuning);
             car.for_truck = matches!(held, Some(Owner::Truck(_))) || matches!(clear, Some((_, Owner::Truck(_))));
+            let awaited = trucks.iter().any(|truck| truck.waits_for == Some(car.id));
+            car.jammed = if (rings[at] || awaited) && car.speed < 1.0 { car.jammed + 1 } else { 0 };
             if car.left() < PLANNED {
                 plan_next(&mut self.rng, city, car, tuning, None);
             }
+        }
+        // One at a time, the one that has stood longest: the rest of its ring
+        // may then drive on.
+        if let Some(longest) = self.cars.iter().map(|car| car.jammed).max().filter(|&most| most as f32 > JAM / DT)
+            && let Some(at) = self.cars.iter().position(|car| car.jammed == longest)
+        {
+            self.cars.remove(at);
         }
     }
 

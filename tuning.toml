@@ -18,15 +18,17 @@ skid = "#2a283838"        # skid marks on the ground, translucent
 # Left and Right steer, Space or Z the handbrake. Speeds are pixels a second;
 # the truck is 60 pixels long.
 [truck]
-accel = 100.0             # pixels per second squared, on the throttle
+accel = 70.0              # pixels per second squared gained on the throttle, past what the road and the drag take
+ease = 0.9                # the share of max_speed up to which the throttle pushes in full; past it, less and less
 brake = 420.0             # pixels per second squared, braking either way
-reverse_accel = 140.0     # pixels per second squared, in reverse
-max_speed = 500.0         # the fastest forward
-max_reverse = 110.0       # the fastest in reverse
+reverse_accel = 160.0     # pixels per second squared, in reverse
+max_speed = 350.0         # the fastest forward
+max_reverse = 175.0       # the fastest in reverse
 turn_rate = 1.8           # radians per second at full steer
 turn_speed = 120.0        # the speed at which the steer is full: slower turns less
 pivot = 12.0              # pixels behind the middle the truck turns about; 0 turns on the spot
 grip = 5.0                # sideways speed lost per second: lower slides more
+carry = 0.35              # the share of the speed a turn takes that rolls on forward: higher slows less in a turn
 drag = 0.25               # speed lost per second, as a share
 roll = 24.0               # pixels per second squared lost to the road, so a coasting truck stops
 handbrake_grip = 1.2      # the grip while the handbrake is held
@@ -39,15 +41,17 @@ skid_speed = 45.0         # sideways speed at which the tires leave marks
 # How the semi drives with a trailer on: 112 pixels long, so slower to
 # start and to turn, and it turns about a point between its axles.
 [semi]
-accel = 95.0
+accel = 55.0
+ease = 0.9
 brake = 360.0
-reverse_accel = 100.0
-max_speed = 420.0
-max_reverse = 90.0
+reverse_accel = 130.0
+max_speed = 320.0
+max_reverse = 160.0
 turn_rate = 2.0
 turn_speed = 120.0
 pivot = 12.0
 grip = 6.0
+carry = 0.35
 drag = 0.25
 roll = 24.0
 handbrake_grip = 1.5
@@ -60,15 +64,17 @@ skid_speed = 45.0
 # How the semi's tractor drives alone, the bobtail, on its way to a pickup:
 # 43 pixels long, quick and tight.
 [bobtail]
-accel = 120.0
+accel = 85.0
+ease = 0.9
 brake = 440.0
-reverse_accel = 150.0
-max_speed = 480.0
-max_reverse = 120.0
+reverse_accel = 170.0
+max_speed = 380.0
+max_reverse = 190.0
 turn_rate = 2.1
 turn_speed = 110.0
 pivot = 14.0
 grip = 5.0
+carry = 0.35
 drag = 0.25
 roll = 24.0
 handbrake_grip = 1.2
@@ -100,6 +106,7 @@ slack = 0.04              # how far off the way the small truck may face, as a s
 stuck_speed = 20.0        # slower than this while it means to move...
 stuck_time = 0.5          # ...for this many seconds, it is stuck and backs up
 back_up = 1.5             # the most seconds it backs up for at a time
+back_speed = 55.0        # pixels per second it backs up at
 follow_gap = 16.0         # pixels it keeps between its nose and a car it follows
 
 # The delivery loop. Each pickup has one load waiting at a time, of type A for

@@ -45,6 +45,8 @@ pub struct DriverTuning {
     pub stuck_time: f32,
     /// The most seconds it backs up for at a time.
     pub back_up: f32,
+    /// Pixels per second it backs up at, which a player may well pass.
+    pub back_speed: f32,
     /// Pixels it keeps between its nose and a car it follows.
     pub follow_gap: f32,
 }
@@ -64,6 +66,13 @@ pub struct Driver {
 
 /// How near the end of its route the truck stops, in pixels.
 pub const ARRIVED: f32 = 12.0;
+
+/// How far before a turn it is down to its corner speed: it cuts in to the
+/// turn from there.
+const EARLY: f32 = 32.0;
+
+/// The cosine of the angle off the way under which it is still in a turn.
+const STRAIGHT: f32 = 0.95;
 
 /// Seconds it waits for a car in its way before it backs up.
 pub const BLOCKED: f32 = 3.0;
@@ -128,7 +137,7 @@ impl Driver {
             if cos > 0.8 || self.stuck > stuck_steps {
                 *self = Driver::default();
             } else {
-                return to_speed(truck, -truck_tuning.max_reverse, steer);
+                return to_speed(truck, -tuning.back_speed.min(truck_tuning.max_reverse), steer);
             }
         }
 
@@ -144,7 +153,11 @@ impl Driver {
             let braking = truck_tuning.brake * tuning.braking;
             let mut most = tuning.cruise.min((2.0 * braking * left).sqrt());
             for (to_turn, _) in turns(&path, done).take_while(|&(to_turn, _)| to_turn < 6.0 * CELL) {
-                most = most.min((tuning.corner * tuning.corner + 2.0 * braking * to_turn).sqrt());
+                most = most.min((tuning.corner * tuning.corner + 2.0 * braking * (to_turn - EARLY).max(0.0)).sqrt());
+            }
+            // Still turning: it holds its speed until it is nearly straight.
+            if cos < STRAIGHT {
+                most = most.min(tuning.corner * 1.2);
             }
             let for_car = (2.0 * braking * (clear - tuning.follow_gap).max(0.0)).sqrt();
             // Held up by a car for long, it backs up to let it by.

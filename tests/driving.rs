@@ -19,7 +19,8 @@ const BUILDING: Rect = Rect::new(1494.0, 918.0, 148.0, 148.0);
 /// The truck's tuning these tests were written for.
 fn truck_tuning() -> TruckTuning {
     TruckTuning {
-        accel: 170.0,
+        accel: 120.0,
+        ease: 0.9,
         brake: 420.0,
         reverse_accel: 140.0,
         max_speed: 340.0,
@@ -28,6 +29,7 @@ fn truck_tuning() -> TruckTuning {
         turn_speed: 120.0,
         pivot: 16.0,
         grip: 6.0,
+        carry: 0.35,
         drag: 0.25,
         roll: 24.0,
         handbrake_grip: 1.2,
@@ -80,19 +82,22 @@ fn most_slide(world: &mut World, script: &str) -> f32 {
 
 #[test]
 fn the_throttle_speeds_the_truck_up_to_its_most_and_no_further() {
-    let mut world = parked_at(START, 0.0, truck_tuning());
+    let mut world = parked_at(vec2(200.0, START.y), 0.0, truck_tuning());
     let mut last = 0.0;
-    for second in 1..=4 {
+    let mut gained = Vec::new();
+    for second in 1..=6 {
         drive(&mut world, "up:60");
         let speed = world.players[0].truck.along();
         assert!(speed > last, "{speed} after {second} s, {last} a second before");
+        gained.push(speed - last);
         last = speed;
     }
-    // From rest to 340 takes about 3.5 s against drag and the road.
-    drive(&mut world, "up:30");
-    let speed = world.players[0].truck.speed();
-    assert!((339.0..=340.0).contains(&speed), "{speed}");
-    assert!(world.players[0].truck.pos.x > START.x + 1000.0, "{:?}", world.players[0].truck.pos);
+    // The throttle makes up the drag and the road: 120 more each second up to
+    // nine tenths of 340, and then less and less.
+    assert!((gained[0] - 120.0).abs() < 1.0 && (gained[1] - 120.0).abs() < 1.0, "{gained:?}");
+    assert!(gained[3] > gained[4] && gained[4] > gained[5] && gained[4] < 12.0, "{gained:?}");
+    assert!((332.0..340.0).contains(&last), "{last}");
+    assert!(world.players[0].truck.pos.x > 1200.0, "{:?}", world.players[0].truck.pos);
     assert_eq!(world.players[0].truck.heading, 0.0);
 }
 
@@ -212,6 +217,23 @@ fn a_hard_turn_at_speed_slides_and_the_handbrake_slides_more() {
 }
 
 #[test]
+fn a_turn_costs_some_speed_and_a_longer_one_more() {
+    // The speed left of the most after a held turn of so many steps.
+    let left = |carry: f32, steps: u32| {
+        let truck = TruckTuning { carry, ..truck_tuning() };
+        let mut world = parked_at(START, 0.0, truck);
+        world.players[0].truck.velocity = vec2(330.0, 0.0);
+        drive(&mut world, &format!("up+right:{steps}"));
+        world.players[0].truck.speed() / 330.0
+    };
+    // 43 steps at 2.2 radians a second is a quarter turn.
+    let (quarter, half) = (left(0.35, 43), left(0.35, 86));
+    assert!((0.8..0.95).contains(&quarter), "a quarter turn keeps {quarter}");
+    assert!(half < quarter - 0.03, "a half turn keeps {half}, a quarter {quarter}");
+    assert!(left(0.0, 43) < quarter - 0.05, "with no carry it keeps {}", left(0.0, 43));
+}
+
+#[test]
 fn a_slide_leaves_skid_marks_and_grip_ends_it() {
     let mut world = parked_at(START, 0.0, truck_tuning());
     drive(&mut world, "up:150 up+right+a:30");
@@ -232,9 +254,15 @@ fn a_slide_leaves_skid_marks_and_grip_ends_it() {
 #[test]
 fn skid_marks_are_kept_to_their_most() {
     let mut world = parked_at(START, 0.0, truck_tuning());
-    drive(&mut world, "up:90 up+right+a:900");
-    let marks = world.players[0].skids.marks.len();
-    assert!(marks > MAX_SKIDS / 2 && marks <= MAX_SKIDS, "{marks} marks");
+    let mut slid = 0;
+    for _ in 0..8 {
+        drive_each(&mut world, "up:90 up+right+a:90", |world| {
+            slid += usize::from(world.players[0].skids.on);
+            assert!(world.players[0].skids.marks.len() <= MAX_SKIDS);
+        });
+    }
+    assert!(slid > MAX_SKIDS, "it slid for {slid} steps");
+    assert_eq!(world.players[0].skids.marks.len(), MAX_SKIDS);
 }
 
 #[test]
@@ -305,7 +333,7 @@ fn a_minute_of_every_kind_of_driving_keeps_the_truck_out_of_every_solid() {
                   up+right:120 up:300 up+a+right:90 up:240 left+up:80 up:400 down+right:200 \
                   up+a:60 up+left:300 up:500";
     drive(&mut world, script);
-    assert!(world.players[0].distance > 3000.0, "drove {}", world.players[0].distance);
+    assert!(world.players[0].distance > 2500.0, "drove {}", world.players[0].distance);
     assert!(!world.players[0].truck.inside_any(&world.city.solids));
 }
 
