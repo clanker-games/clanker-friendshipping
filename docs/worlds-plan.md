@@ -44,7 +44,7 @@ A release build on the owner's desktop, the auto-steer driving, the least of thr
 8. **Trucks pass through each other**, as online today. Whether they bump is an open question of docs/design.md, and stays one.
 9. **`Play alone` stays**, the same `World` with one truck, and is saved, which it is not now.
 10. **Worlds begin new.** Only the owner ever joined the hosted world, and a bot drove most of what that truck earned.
-11. **`server/` and `online/` are taken out** when the shared world plays as well as they do, step 6. Git keeps them. `clanker-friendshipping` on Maincloud is deleted only on the owner's word.
+11. **`server/` and `online/` are taken out** when the shared world plays as well as they do, step 6. Git keeps them. The owner deleted `clanker-friendshipping` on Maincloud on 2026-12-22.
 
 ## Steps
 

@@ -26,4 +26,4 @@ Until 2026-12-22 the world was one SpacetimeDB database that a module of the gam
 
 ## The hosted database
 
-`clanker-friendshipping` on Maincloud is the old world, which nothing plays any more. It is deleted only on the owner's word. The owner, in truck 1, was the only player who ever joined it.
+`clanker-friendshipping` on Maincloud was the old world, which `v0.2` and earlier played online. The owner, the only player who ever joined it, deleted it on 2026-12-22.
