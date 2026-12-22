@@ -12,7 +12,7 @@
 
 use std::fmt;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -331,9 +331,18 @@ impl TryFrom<Map> for City {
 impl City {
     /// The city of the game's assets. Panics if the map is not one a city can be
     /// made from, with what is wrong, which any test that makes a world catches.
+    ///
+    /// It is worked out once: a save loaded, as the per-step check does each
+    /// step, shares the city of the last.
     pub fn load() -> City {
-        match City::new(Map::load::<crate::World>(MAP)) {
-            Ok(city) => city,
+        static LAST: Mutex<Option<City>> = Mutex::new(None);
+        let map = Map::load::<crate::World>(MAP);
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(city) = last.as_ref().filter(|city| city.map == map) {
+            return city.clone();
+        }
+        match City::new(map) {
+            Ok(city) => last.insert(city).clone(),
             Err(error) => panic!("assets/city.map: {error}"),
         }
     }

@@ -25,7 +25,7 @@ test = false
 
 [dependencies]
 friendshipping.workspace = true
-play.workspace = true
+play = { workspace = true, features = ["direct"] }
 
 # The tools that run on this machine only. `player` also builds for the browser,
 # where these are not needed.
@@ -35,3 +35,13 @@ ship.workspace = true
 
 [lints]
 workspace = true
+
+# For `examples/evening.rs`, ten players of a world through a hub on this machine.
+[dev-dependencies]
+engine.workspace = true
+net = { workspace = true, features = ["direct", "test-issuer"] }
+serde_json = "1"
+
+[[example]]
+name = "evening"
+test = false

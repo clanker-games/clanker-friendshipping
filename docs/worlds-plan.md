@@ -1,6 +1,6 @@
 # FriendShipping IO in a shared world
 
-**Proposed** 2026-12-22, from the owner's words in chat: "could you have friendshipping be updated a lot? i think we should use the new worlds setup for it as opposed to the spacetimedb module if that makes sense". Nothing here is built.
+**Accepted** 2026-12-22, the owner's words "Start the plan", from the owner's words in chat: "could you have friendshipping be updated a lot? i think we should use the new worlds setup for it as opposed to the spacetimedb module if that makes sense". Steps 1 to 6 are built, on the branch `shared-worlds`; the results are at the end.
 
 It does make sense. The game becomes a rollback match of up to eight friends in a shared world of the engine (A191, "A world kept between sessions" in the engine's guide): whoever is on plays it machine to machine, and the hub keeps the save between sessions. The game's own server module, `server/`, and its client, `online/`, go.
 
@@ -38,9 +38,9 @@ A release build on the owner's desktop, the auto-steer driving, the least of thr
 2. **By member, kept:** the truck and where it stands, its vehicle and cab, its cargo, money, what it earned, its deliveries, its distance, what it gave the bank, the GPS's target and the palette. **By seat, not kept:** the camera, the last input, the skid marks.
 3. **Shared, kept:** the docks and their loads, the bank.
 4. **Not kept:** the traffic. It fills in again as a world opens.
-5. **An away member's truck is driven by a bot** while anyone is in, for half of a player's pay, as on the server today: along the route's lane at `bot_speed`, which is cheap, and not by the auto-steer. A member who comes back has the truck where the bot has it.
+5. **An away member's truck is driven by a bot** while anyone is in, for half of a player's pay, as on the server today: by the auto-steer a player has. (The plan had it slide along the lane at `bot_speed`, for its cost; the auto-steer costs 0.01 ms a step, and a bot that is a truck like any other stops for cars and stands where a player can take it over.) A member who comes back has the truck where the bot has it.
 6. **No nameless bots.** The server's 20 trucks made its city look lived in; the traffic does that. A world begins with its owner's truck.
-7. **Traffic is one list for the whole city**, 20 cars a player in, 160 at most, each near some player's truck, and it stops for every truck.
+7. **Traffic is one list for the whole city**, 40 cars round each player in, 160 at most and then an equal share each, each near some player's truck, and it stops for every truck.
 8. **Trucks pass through each other**, as online today. Whether they bump is an open question of docs/design.md, and stays one.
 9. **`Play alone` stays**, the same `World` with one truck, and is saved, which it is not now.
 10. **Worlds begin new.** Only the owner ever joined the hosted world, and a bot drove most of what that truck earned.
@@ -62,4 +62,19 @@ After it, as pieces of their own, what docs/design.md has next and a kept world 
 
 ## Results
 
-None yet.
+Built 2026-12-22. Steps 1 to 6, in order; step 7 waits on the owner's word.
+
+- **Alone it is the game it was.** Three runs of 3,344 to 5,707 steps, with a pickup, a delivery, bumps, the semi and all the keys, end with the same truck, loads, cars, camera, random numbers and events as before, and 24 pictures of two of them are the same pixel for pixel. Only `distance` differs, in its last digits: it is kept as an `f64` now, so a truck of years goes on counting.
+- **What a step costs**, 12 steps and 12 copies of the world, the most a window makes again in a frame of 16.7 ms, in 200 turns, release build, every truck on the auto-steer. Wasm is node's, the engine of Chrome.
+
+| In the city | Cars | Native, middle / 95% / worst | Wasm, middle / 95% / worst |
+|---|---|---|---|
+| 1 player | 39 | 0.6 / 0.7 / 0.9 ms | 0.7 / 0.9 / 1.0 ms |
+| 4 players | 160 | 3.2 / 3.6 / 3.9 ms | 3.9 / 4.4 / 4.6 ms |
+| 8 players | 141 | 2.9 / 3.3 / 3.6 ms | 3.7 / 4.2 / 9.0 ms |
+| 8 players and 8 bots | 140 | 3.8 / 4.5 / 4.9 ms | 5.2 / 6.1 / 6.8 ms |
+
+- **A match.** Eight clients over the engine's link in memory, a tenth of the packets lost, end 900 frames in the world `sim` gives (`tests/rollback.rs`).
+- **An evening**, `tools/examples/evening.rs`: ten made-up players through a hub on this machine. Eight in, each 0.1 to 0.3 s after choosing the world, the ninth told `Full, 8 of 8 in`; a guest's seat taken by another; the owner's window closed, and a bot at their wheel; guests waiting for a host; and the world opened again as it was left.
+- **Fuzz**: 40 runs of 900 frames, with members who change seats, and a save loaded and saved again after every step.
+- **Not done or not checked:** no two people have played it, and no page in a match: the evening is desktop players on one machine. The browser build gives the same state and picture as the desktop's after 1,501 steps with members who come and go (`cargo ship check-wasm`). Real names over the trucks need the engine to tell a game who its members are.

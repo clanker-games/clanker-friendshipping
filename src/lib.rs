@@ -546,6 +546,7 @@ impl Game for World {
     const NETCODE: Netcode = Netcode::Rollback;
     const JOIN_RUNNING: Joining = Joining::Friends;
     const SHARED_WORLDS: u32 = 3;
+    const SAVE_ANYWHERE: bool = true;
 
     /// Every file in `assets/`, by its path from that folder, embedded with
     /// `include_bytes!`. A test fails on a file there that this list leaves out.
