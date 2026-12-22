@@ -21,8 +21,8 @@ workspace = true
 # alone. `server/` is a workspace of its own, the SpacetimeDB module.
 [workspace]
 resolver = "3"
-members = ["tools", "online"]
-exclude = ["server"]
+members = ["tools"]
+exclude = ["online", "server"]
 
 # The engine is a library at a fixed place, beside this folder. Its crates are
 # read-only here.
@@ -59,4 +59,4 @@ opt-level = 0
 # The engine's commit this game is built with, which CI checks out beside it.
 # `cargo ship pin` writes it (A99).
 [workspace.metadata.engine]
-rev = "6b61a3ba2765710c832e22496bb153219795192c"
+rev = "36ffe19ef7c40c55b863297261b3685ac5519801"
