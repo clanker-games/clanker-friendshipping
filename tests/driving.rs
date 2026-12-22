@@ -4,7 +4,7 @@
 //! open lot of its own with one building and no traffic, so a new city does
 //! not either.
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 mod common;
 
@@ -38,6 +38,12 @@ fn truck_tuning() -> TruckTuning {
         scrape: 3.0,
         bump_speed: 50.0,
         skid_speed: 45.0,
+        drift_speed: 180.0,
+        drift_after: 1.2,
+        drift_grip: 1.6,
+        spin_after: 2.8,
+        spin_rate: 7.0,
+        spin_grip: 0.4,
     }
 }
 
@@ -231,6 +237,87 @@ fn a_turn_costs_some_speed_and_a_longer_one_more() {
     assert!((0.8..0.95).contains(&quarter), "a quarter turn keeps {quarter}");
     assert!(half < quarter - 0.03, "a half turn keeps {half}, a quarter {quarter}");
     assert!(left(0.0, 43) < quarter - 0.05, "with no carry it keeps {}", left(0.0, 43));
+}
+
+/// A world whose truck goes at `speed` along +x, from the middle of the lot's
+/// open left half.
+fn rolling(speed: f32) -> World {
+    let mut world = parked_at(vec2(900.0, 700.0), 0.0, truck_tuning());
+    world.players[0].truck.velocity = vec2(speed, 0.0);
+    world
+}
+
+fn spins(events: &[Event]) -> usize {
+    events.iter().filter(|event| matches!(event, Event::SpunOut { member: 1, .. })).count()
+}
+
+#[test]
+fn a_turn_held_on_the_throttle_drifts_and_then_spins_the_truck_once_round() {
+    let mut world = rolling(330.0);
+    // The slide after a second, before the drift, and near its end.
+    let events = drive(&mut world, "up+right:60");
+    let (gripped, share) = (world.players[0].truck.slide(), world.players[0].truck.drift(&truck_tuning()));
+    assert_eq!((share, spins(&events)), (0.0, 0));
+    let events = drive(&mut world, "up+right:100");
+    let truck = world.players[0].truck;
+    assert!(truck.drift(&truck_tuning()) > 0.8, "{truck:?}");
+    assert!(truck.slide() > gripped * 1.2, "slid at {gripped}, and in the drift at {}", truck.slide());
+    assert_eq!(spins(&events), 0);
+    // Then it spins, once and the way it turned, and nothing pressed steers it.
+    let events = drive(&mut world, "up+right:10");
+    assert_eq!(spins(&events), 1, "{events:?}");
+    let (mut turned, mut last, mut steps) = (0.0, world.players[0].truck.heading, 0);
+    let left = world.players[0].truck.spin;
+    assert!(left > 0.0 && left <= TAU, "{left}");
+    while world.players[0].truck.spin != 0.0 {
+        drive(&mut world, "up+left");
+        let heading = world.players[0].truck.heading;
+        let step = (heading - last + PI).rem_euclid(TAU) - PI;
+        assert!(step > 0.0, "it spins one way");
+        turned += step;
+        last = heading;
+        steps += 1;
+        assert!(steps < 120, "still spinning");
+    }
+    assert!((turned - left).abs() < 0.01, "{turned} of {left}");
+    assert!(world.players[0].truck.speed() < 100.0, "a spin costs its speed: {}", world.players[0].truck.speed());
+    // And it drives on.
+    drive(&mut world, "up:60");
+    assert!(world.players[0].truck.along() > 60.0);
+}
+
+#[test]
+fn a_corner_a_slow_circle_and_a_turn_let_go_never_spin() {
+    let mut world = rolling(330.0);
+    let mut most: f32 = 0.0;
+    let mut events = drive_each(&mut world, "up+right:43 up:20 up+left:43 up:20 up+right:43", |world| {
+        most = most.max(world.players[0].truck.drift(&truck_tuning()));
+    });
+    assert_eq!(most, 0.0, "a quarter turn is no drift");
+    // Slower than `drift_speed`, round and round.
+    let mut slow = rolling(100.0);
+    for _ in 0..60 {
+        events.extend(drive(&mut slow, "up+right:4 right:12"));
+    }
+    // Let go of the throttle, or steered back, before it is too late.
+    let mut eased = rolling(330.0);
+    for _ in 0..3 {
+        events.extend(drive(&mut eased, "up+right:120 right:40 up+left:120 up:40"));
+    }
+    assert_eq!(spins(&events), 0, "{events:?}");
+}
+
+#[test]
+fn a_building_ends_a_spin() {
+    let building = BUILDING;
+    let mut world = parked_at(vec2(building.x - HALF.x - 20.0, building.y + 90.0), 0.0, truck_tuning());
+    world.players[0].truck.velocity = vec2(200.0, 0.0);
+    world.players[0].truck.spin = TAU;
+    drive(&mut world, "wait:60");
+    assert_eq!(world.players[0].truck.spin, 0.0);
+    // It came to rest facing away from the wall.
+    drive(&mut world, "up:60");
+    assert!(world.players[0].truck.along() > 30.0, "it drives off: {:?}", world.players[0].truck);
 }
 
 #[test]

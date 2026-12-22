@@ -17,6 +17,7 @@ v0.3, dated today, and commits nothing. -->
 - Playing alone is saved now.
 - Trucks are faster: the small truck reaches 350, pulls hard up to nine tenths of that and then creeps up to it. Reverse goes up to half as fast as forward.
 - Roads are a quarter wider and sidewalks nearly half as wide again, so the city is larger too.
+- Hold a turn on the gas at speed and the truck starts to drift; hold it longer and it spins out. An ordinary corner is too short for either.
 - A turn costs much less speed, and more the longer you hold it.
 
 ## Interface

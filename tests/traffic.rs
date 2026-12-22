@@ -303,6 +303,8 @@ fn drive_through(city: &City, seed: u64, number: u32) -> Through {
         if let Err(error) = world.check_invariants() {
             panic!("{}, after step {step}: {error}", through.name);
         }
+        let spun = events.iter().any(|event| matches!(event, Event::SpunOut { .. }));
+        assert!(!spun, "{}: the auto-steer spun out at step {step}", through.name);
         let truck = world.players[0].truck.pos;
         through.at = truck;
         through.car_bumps += (events.iter())

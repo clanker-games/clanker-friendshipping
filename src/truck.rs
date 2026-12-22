@@ -2,7 +2,8 @@
 //! and a whole box that solid rectangles stop. [`drive`] is the one function
 //! that moves a truck a step from an `Input`, so a player, the auto-steer and a
 //! bot will all drive by the same rules. The engine's kart toy is the model it
-//! started from.
+//! started from. A turn held on the throttle at speed loses its grip after a
+//! while, a drift, and then spins the truck out, once round.
 //!
 //! A player drives one of two vehicles, each rigid, one box: the truck, cab
 //! and trailer of 60 by 22, or the semi of the owner's sprite sheet, 112 by 28
@@ -164,6 +165,18 @@ pub struct TruckTuning {
     pub bump_speed: f32,
     /// Pixels per second of sideways speed at which the tires leave marks.
     pub skid_speed: f32,
+    /// Pixels per second over which a turn held on the throttle comes to a
+    /// drift.
+    pub drift_speed: f32,
+    /// Seconds of such a turn before the grip starts to go.
+    pub drift_after: f32,
+    /// The grip that is left at the end of the drift.
+    pub drift_grip: f32,
+    /// Seconds of such a turn after which the truck spins out.
+    pub spin_after: f32,
+    /// Radians per second it spins at, and its grip while it does.
+    pub spin_rate: f32,
+    pub spin_grip: f32,
 }
 
 /// A truck: where its middle is, how it moves, the way it faces, in radians
@@ -175,6 +188,14 @@ pub struct Truck {
     pub heading: f32,
     #[serde(default)]
     pub rig: Rig,
+    /// Seconds it has held a turn on the throttle at speed, below 0 to the
+    /// left: long enough and it drifts, longer and it spins out. It runs down
+    /// twice as fast once the turn or the throttle is let go.
+    #[serde(default)]
+    pub turning: f32,
+    /// Radians it still has to spin, below 0 to the left; 0 when it does not.
+    #[serde(default)]
+    pub spin: f32,
 }
 
 impl Truck {
@@ -190,6 +211,8 @@ impl Truck {
             velocity: Vec2::ZERO,
             heading: wrapped(heading),
             rig,
+            turning: 0.0,
+            spin: 0.0,
         }
     }
 
@@ -200,6 +223,7 @@ impl Truck {
         Truck {
             pos: self.pos + self.forward() * back,
             rig,
+            turning: 0.0,
             ..*self
         }
     }
@@ -222,6 +246,13 @@ impl Truck {
     /// Its speed across the way it faces: how fast it slides.
     pub fn slide(&self) -> f32 {
         (self.velocity - self.forward() * self.along()).length()
+    }
+
+    /// How far into a drift a turn held on the throttle has brought it: 0 not
+    /// at all, 1 about to spin out.
+    pub fn drift(&self, tuning: &TruckTuning) -> f32 {
+        let over = (tuning.spin_after - tuning.drift_after).max(DT);
+        ((self.turning.abs() - tuning.drift_after) / over).clamp(0.0, 1.0)
     }
 
     pub fn speed(&self) -> f32 {
@@ -280,7 +311,9 @@ pub fn drive(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solids: &[R
 /// solid does: the cars.
 pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solids: &[Rect], boxes: &[TurnedBox]) -> Option<f32> {
     let before = *truck;
-    let handbrake = input.a;
+    // A truck that spins slides on locked wheels, whatever is pressed.
+    let spinning = truck.spin != 0.0;
+    let handbrake = input.a || spinning;
 
     // First what slows it: drag, then the road and the handbrake, which stop a truck outright.
     truck.velocity *= 1.0 - (tuning.drag * DT).min(1.0);
@@ -296,6 +329,7 @@ pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solid
     // that rolls forward, and then reverses.
     let along = truck.along();
     let push = match -input.axis_y() {
+        _ if spinning => 0.0,
         throttle if throttle > 0.0 => {
             if along < -STILL {
                 tuning.brake
@@ -322,7 +356,11 @@ pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solid
     // The steer turns the truck as fast as it rolls, up to full, and the other
     // way in reverse. It turns about its rear wheels, so the cab swings.
     let steer = (truck.along() / tuning.turn_speed).clamp(-1.0, 1.0);
-    let turn = input.axis_x() * tuning.turn_rate * steer * DT;
+    let turn = if spinning {
+        spin_step(truck, tuning)
+    } else {
+        input.axis_x() * tuning.turn_rate * steer * DT
+    };
     if turn != 0.0 {
         let pivot = truck.pos - truck.forward() * tuning.pivot;
         truck.heading = wrapped(truck.heading + turn);
@@ -332,10 +370,16 @@ pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solid
     // Grip takes away part of the speed across the new heading; what is left
     // is the slide. A truck that rolls forward keeps `carry` of what the grip
     // takes. The handbrake lets go of most of the grip, and keeps none.
-    let grip = if handbrake {
+    // So does a turn held too long on the throttle, bit by bit.
+    if !spinning {
+        hold_turn(truck, input, tuning);
+    }
+    let grip = if truck.spin != 0.0 {
+        tuning.spin_grip
+    } else if handbrake {
         tuning.handbrake_grip
     } else {
-        tuning.grip
+        tuning.grip + (tuning.drift_grip - tuning.grip) * truck.drift(tuning)
     };
     let forward = truck.forward();
     let ahead = forward * truck.velocity.dot(forward);
@@ -353,14 +397,47 @@ pub fn drive_among(truck: &mut Truck, input: &Input, tuning: &TruckTuning, solid
 
     truck.pos += truck.velocity * DT;
     let hit = push_out(truck, tuning, solids, boxes);
+    // What it runs into ends a spin.
+    if hit.is_some() {
+        truck.spin = 0.0;
+    }
     // Wedged between solids it cannot leave: it stays where it was, stopped.
     if truck.inside_any_of(solids, boxes) {
         *truck = Truck {
             velocity: Vec2::ZERO,
+            turning: 0.0,
+            spin: 0.0,
             ..before
         };
     }
     hit
+}
+
+/// Counts how long a turn is held on the throttle at speed, and starts the spin
+/// of one held too long: once round, the way it turns.
+fn hold_turn(truck: &mut Truck, input: &Input, tuning: &TruckTuning) {
+    let (steer, throttle) = (input.axis_x(), -input.axis_y());
+    let pulls = throttle > 0.0 && !input.a;
+    if steer != 0.0 && pulls && truck.along() > 0.0 && truck.speed() > tuning.drift_speed {
+        // A turn the other way starts again.
+        let held = if truck.turning * steer < 0.0 { 0.0 } else { truck.turning.abs() };
+        truck.turning = (held + DT) * steer.signum();
+    } else {
+        truck.turning -= truck.turning.signum() * (2.0 * DT).min(truck.turning.abs());
+    }
+    if truck.turning.abs() >= tuning.spin_after {
+        truck.spin = TAU * truck.turning.signum();
+        truck.turning = 0.0;
+    }
+}
+
+/// How far a truck that spins turns this step, slower toward the end, taken off
+/// what it has left.
+fn spin_step(truck: &mut Truck, tuning: &TruckTuning) -> f32 {
+    let left = truck.spin.abs();
+    let turn = (tuning.spin_rate * (left / 1.5).clamp(0.25, 1.0) * DT).min(left) * truck.spin.signum();
+    truck.spin = if turn.abs() < left { truck.spin - turn } else { 0.0 };
+    turn
 }
 
 /// Pushes a truck out of every solid it overlaps, by the shortest way, and

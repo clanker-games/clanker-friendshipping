@@ -48,7 +48,7 @@ pub mod traffic;
 pub mod truck;
 pub mod view;
 
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -149,6 +149,9 @@ pub enum Event {
     /// The truck hit a building, a pond or the city's edge at this many pixels a
     /// second.
     Bumped { member: u8, speed: f32 },
+    /// The truck held a turn on the throttle too long at this many pixels a
+    /// second, and spins out.
+    SpunOut { member: u8, speed: f32 },
     PaletteChanged { member: u8, palette: PaletteName },
     /// The player drives this vehicle now.
     VehicleChanged { member: u8, vehicle: Vehicle },
@@ -515,12 +518,18 @@ impl World {
         };
         let solids = self.solids_near(&truck);
         let cars = self.traffic.boxes_near(look::grow(truck.body().bounds(), NEAR));
-        let from = truck.pos;
+        let (from, spun) = (truck.pos, truck.spin != 0.0);
         let hit = truck::drive_among(&mut truck, &drove, tuning, &solids, &cars);
         let player = &mut self.players[at];
         if let Some(speed) = hit.filter(|&speed| speed >= tuning.bump_speed) {
             player.bumps += 1;
             events.push(Event::Bumped { member: at as u8 + 1, speed });
+        }
+        if truck.spin != 0.0 && !spun {
+            events.push(Event::SpunOut {
+                member: at as u8 + 1,
+                speed: truck.speed(),
+            });
         }
         player.skids.mark(&truck, drove.a, tuning);
         player.distance += f64::from((truck.pos - from).length());
@@ -744,6 +753,7 @@ impl Game for World {
             let tuning = self.tuning.driving(truck.rig);
             goals.reach("top_speed", truck.speed() > tuning.max_speed * 0.95);
             goals.reach("slide", truck.slide() > tuning.skid_speed);
+            goals.reach("spin", truck.spin != 0.0);
             goals.reach("bump", player.bumps > 0);
             let yard = self.in_yard(at).map(|site| site.kind);
             goals.reach("pickup_yard", yard == Some(SiteKind::Pickup));
@@ -771,6 +781,12 @@ impl World {
         }
         if !(-PI..=PI).contains(&truck.heading) {
             return Err(format!("the truck of member {member} faces {} radians, outside -pi to pi", truck.heading));
+        }
+        if !(truck.spin.abs() <= TAU && truck.turning.abs() <= self.tuning.driving(truck.rig).spin_after + DT) {
+            return Err(format!(
+                "the truck of member {member} has {} radians to spin after {} seconds of turning",
+                truck.spin, truck.turning
+            ));
         }
         let body = truck.body();
         if let Some(solid) = (self.solids_near(truck).into_iter()).find(|&solid| collide::way_out(&body, solid).is_some()) {

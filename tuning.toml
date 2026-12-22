@@ -37,6 +37,12 @@ bounce = 0.25             # the share of the speed into a wall that comes back o
 scrape = 3.0              # speed along a wall lost per second while scraping it
 bump_speed = 50.0         # speed into a wall that counts as a bump
 skid_speed = 45.0         # sideways speed at which the tires leave marks
+drift_speed = 180.0       # faster than this, a turn held on the throttle comes to a drift
+drift_after = 1.2         # seconds of it before the grip starts to go; a corner takes less than 1
+drift_grip = 1.6          # the grip left at the end of the drift
+spin_after = 2.8          # seconds of it after which the truck spins out, once round
+spin_rate = 7.0           # radians per second it spins at
+spin_grip = 0.4           # its grip while it spins
 
 # How the semi drives with a trailer on: 112 pixels long, so slower to
 # start and to turn, and it turns about a point between its axles.
@@ -60,6 +66,12 @@ bounce = 0.15
 scrape = 3.0
 bump_speed = 50.0
 skid_speed = 45.0
+drift_speed = 145.0
+drift_after = 1.2
+drift_grip = 2.0
+spin_after = 3.0
+spin_rate = 5.0
+spin_grip = 0.4
 
 # How the semi's tractor drives alone, the bobtail, on its way to a pickup:
 # 43 pixels long, quick and tight.
@@ -83,6 +95,12 @@ bounce = 0.25
 scrape = 3.0
 bump_speed = 50.0
 skid_speed = 45.0
+drift_speed = 170.0
+drift_after = 1.1
+drift_grip = 1.6
+spin_after = 2.6
+spin_rate = 8.0
+spin_grip = 0.4
 
 # A semi's colors that are the same in every palette, from the owner's sprite
 # sheet. The translucent ones are "#rrggbbaa".
