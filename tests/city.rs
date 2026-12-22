@@ -1,4 +1,4 @@
-//! The city of step 3: what is made from its map, that it holds together, that
+//! The city: what is made from its map, its districts, that it holds together, that
 //! a truck drives across it from one corner to the other, the view that follows
 //! the truck, what is drawn and in what order, the minimap, the palettes and the
 //! tuning.
@@ -10,8 +10,9 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use engine::prelude::*;
 use engine::window_quarters;
-use friendshipping::city::{CELL, City, SiteKind, Use};
-use friendshipping::look::{Style, grow};
+use friendshipping::city::{AreaKind, CELL, City, DistrictKind, SiteKind, Use};
+use friendshipping::look::{Roof, Style, grow};
+use friendshipping::minimap::{Chart, MINIMAP_CELLS};
 use friendshipping::palette::PaletteName;
 use friendshipping::truck::{HALF, Truck};
 use friendshipping::view::Standing;
@@ -62,8 +63,8 @@ fn ids(list: &DrawList, kind: &str) -> BTreeSet<u32> {
 #[test]
 fn the_city_is_made_from_its_map() {
     let city = City::load();
-    assert_eq!((city.cols, city.rows), (200, 200));
-    assert_eq!(city.world, Rect::new(0.0, 0.0, 16_000.0, 16_000.0));
+    assert_eq!((city.cols, city.rows), (300, 300));
+    assert_eq!(city.world, Rect::new(0.0, 0.0, 24_000.0, 24_000.0));
     assert!(city.buildings.len() > 3000, "{} buildings", city.buildings.len());
     assert!(city.trees.len() > 500, "{} trees", city.trees.len());
     for kind in [SiteKind::Pickup, SiteKind::Dropoff] {
@@ -79,7 +80,9 @@ fn every_building_stands_inside_its_block_apart_from_every_other_solid() {
     let city = City::load();
     for (id, building) in city.buildings.iter().enumerate() {
         let rect = building.rect;
-        assert!(rect.w >= 90.0 && rect.h >= 90.0, "building {id} is {rect:?}");
+        // A house and a row of containers may be one cell wide, at a block's edge.
+        let least = if matches!(building.roof, Roof::Gable | Roof::Containers) { 46.0 } else { 90.0 };
+        assert!(rect.w >= least && rect.h >= least, "building {id} is {rect:?}");
         let middle = rect.center();
         let block = (city.blocks.iter())
             .find(|block| block.rect().contains(middle))
@@ -154,7 +157,7 @@ fn the_start_is_on_a_street_clear_of_every_solid_and_trees_stand_on_parks() {
     assert_eq!(city.use_at(col, row), Some(Use::Road));
     for (id, (pos, _)) in city.trees.iter().enumerate() {
         let (col, row) = city.cell_at(*pos).expect("on the map");
-        assert_eq!(city.use_at(col, row), Some(Use::Tree), "tree {id}");
+        assert!(matches!(city.use_at(col, row), Some(Use::Tree | Use::LawnTree)), "tree {id}");
     }
 }
 
@@ -250,10 +253,154 @@ fn the_truck_drives_from_one_corner_of_the_city_to_the_other() {
     // This driver sees no cars: `tests/traffic.rs` drives among them.
     world.tuning.traffic.count = 0;
     world.traffic.cars.clear();
-    let steps = drive_through(&mut world, &points, 300.0, 90.0, 60 * 150);
+    let steps = drive_through(&mut world, &points, 300.0, 90.0, 60 * 220);
     let steps = steps.unwrap_or_else(|| panic!("stuck at {:?}", world.players[0].truck.pos));
     assert!(world.players[0].distance > f64::from(width + height - 400.0), "drove {}", world.players[0].distance);
-    assert!(steps < 60 * 120, "{steps} steps");
+    assert!(steps < 60 * 180, "{steps} steps");
+}
+
+#[test]
+fn the_districts_cover_the_city_and_each_holds_what_its_kind_does() {
+    let city = City::load();
+    assert_eq!(city.districts.len(), 49);
+    let area: u32 = city.districts.iter().map(|district| district.cells.w * district.cells.h).sum();
+    assert_eq!(area, city.cols * city.rows, "they cover it, and none twice");
+    let count = |kind| city.districts.iter().filter(|district| district.kind == kind).count();
+    let kinds = [DistrictKind::Downtown, DistrictKind::Midtown, DistrictKind::Suburb, DistrictKind::Industry];
+    assert_eq!(kinds.map(count), [9, 12, 20, 8]);
+    let kind_at = |point| city.district(point).expect("a district").kind;
+    assert_eq!(kind_at(city.start), DistrictKind::Downtown);
+    for building in &city.buildings {
+        let kind = kind_at(building.rect.center());
+        match building.roof {
+            Roof::Gable => assert_eq!(kind, DistrictKind::Suburb, "a house at {:?}", building.rect),
+            Roof::Containers => assert_eq!(kind, DistrictKind::Industry, "containers at {:?}", building.rect),
+            _ => {}
+        }
+    }
+    let houses = city.buildings.iter().filter(|building| building.roof == Roof::Gable).count();
+    assert!(houses > 2000, "{houses} houses");
+    let heights = |of| {
+        let tall: Vec<f32> = (city.buildings.iter())
+            .filter(|building| matches!(building.roof, Roof::Plain | Roof::Unit) && kind_at(building.rect.center()) == of)
+            .map(|building| building.height)
+            .collect();
+        tall.iter().sum::<f32>() / tall.len() as f32
+    };
+    assert!(heights(DistrictKind::Downtown) > heights(DistrictKind::Midtown) + 3.0);
+    for site in &city.sites {
+        let kind = kind_at(site.yard.center());
+        match site.kind {
+            SiteKind::Pickup => assert_ne!(kind, DistrictKind::Suburb, "{}", site.label()),
+            SiteKind::Dropoff => assert_eq!(kind, DistrictKind::Suburb, "{}", site.label()),
+        }
+    }
+    // A map with no marks has none, and the HUD says CITY.
+    assert_eq!(common::open_lot().district(vec2(100.0, 100.0)), None);
+}
+
+#[test]
+fn every_driveway_goes_from_a_house_over_the_sidewalk_to_the_street() {
+    let city = City::load();
+    let drives: Vec<Rect> = (city.areas.iter()).filter(|area| area.kind == AreaKind::Drive).map(|area| area.rect).collect();
+    assert!(drives.len() > 2000, "{} driveways", drives.len());
+    for drive in drives {
+        let (middle, long) = (drive.center(), drive.w.max(drive.h));
+        let way = if drive.w > drive.h { vec2(1.0, 0.0) } else { vec2(0.0, 1.0) };
+        let is = |by: f32| city.cell_at(middle + way * by).and_then(|(col, row)| city.use_at(col, row));
+        let ends = [is(long / 2.0 + 2.0), is(-long / 2.0 - 2.0)];
+        assert_eq!(ends.iter().filter(|&&end| end == Some(Use::Road)).count(), 1, "{drive:?}: {ends:?}");
+        assert!(!city.solids_near(drive).iter().any(|solid| solid.overlaps(drive)), "{drive:?} runs into a house");
+    }
+}
+
+#[test]
+fn the_hud_names_the_district_the_truck_is_in() {
+    let city = City::load();
+    let title = |pos| {
+        let list = drawn(&parked_at(pos, 0.0));
+        let text = list.tagged("hud").find_map(|command| match &command.op {
+            Op::Text { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        text.expect("a title")
+    };
+    assert_eq!(title(city.start), "DOWNTOWN - DESERT NOON");
+    // The road at the four corners of the city, and at the middle of its sides.
+    let (half, end) = (CELL / 2.0, city.world.w - CELL / 2.0);
+    let names = [(half, half), (end, half), (half, end), (end, end)].map(|(x, y)| title(vec2(x, y)));
+    assert_eq!(names.map(|name| name.replace(" - DESERT NOON", "")), ["MAPLE HILLS", "ORCHARD PARK", "WILLOW GROVE", "SUNNY ACRES"]);
+    assert_eq!(title(vec2(city.world.w / 2.0, half)), "NORTH WORKS - DESERT NOON");
+}
+
+#[test]
+fn the_minimap_shows_the_streets_round_the_truck_and_cuts_off_the_rest() {
+    let city = City::load();
+    let frame = World::minimap_frame();
+    let chart = Chart::round(&city, frame, city.start);
+    let inner = grow(frame, -8.0);
+    assert!((chart.at(city.start) - inner.center()).length() < 0.01, "the truck in the middle");
+    assert!((chart.scale * CELL * MINIMAP_CELLS - inner.w).abs() < 0.01);
+    // In a corner of the city it stops at the edge.
+    let corner = Chart::round(&city, frame, vec2(40.0, 40.0));
+    assert_eq!(corner.from, Vec2::ZERO);
+    // A line in and out of it, one along its edge, and one that never comes in.
+    let side = MINIMAP_CELLS * CELL;
+    let from = chart.from;
+    let parts = chart.line(&[from + vec2(-500.0, 800.0), from + vec2(side + 500.0, 800.0), from + vec2(side + 500.0, 1600.0), from + vec2(1000.0, 1600.0)]);
+    assert_eq!(parts.len(), 2);
+    assert!(parts.iter().flatten().all(|&point| grow(inner, 0.01).contains(point)), "{parts:?}");
+    assert!(chart.line(&[from - vec2(100.0, 0.0), from + vec2(-100.0, 900.0)]).is_empty());
+    assert_eq!(chart.rect(Rect::new(0.0, 0.0, 80.0, 80.0)), None);
+    // Everything of it is drawn inside its frame, the 12 sites too.
+    for pos in [city.start, vec2(40.0, 40.0), city.sites[0].yard.center()] {
+        let list = drawn(&parked_at(pos, 0.0));
+        for command in list.tagged("minimap") {
+            if let Op::Rect { rect, .. } = &command.op {
+                assert!(grow(frame, 0.01).contains_rect(*rect), "{command:?}");
+            }
+            if let Op::Ellipse { center, .. } = &command.op {
+                assert!(frame.contains(*center), "{command:?}");
+            }
+        }
+        let dots = |id| list.tagged("minimap").filter(|command| command.tag.is_some_and(|tag| tag.id == id)).count();
+        assert_eq!((dots(5), dots(8)), (22, 2), "eleven sites and the target");
+    }
+}
+
+#[test]
+fn the_key_8_opens_the_map_of_the_whole_city_with_every_site_s_name() {
+    let (closed, _) = after(Tuning::default(), "wait:2");
+    let (open, events) = after(Tuning::default(), "8 wait");
+    assert!(open.seats[0].map && events.is_empty());
+    let texts = |world: &World| {
+        let list = drawn(world);
+        assert_eq!(list.first_unscaled().map(|command| format!("{command:?}")), None);
+        assert!(list.len() < 4000, "{} commands", list.len());
+        let mut texts: Vec<String> = (list.tagged("minimap"))
+            .filter_map(|command| match &command.op {
+                Op::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        texts.sort_unstable();
+        texts
+    };
+    assert!(texts(&closed).is_empty());
+    let names: Vec<String> = ["DF", "RF"].iter().flat_map(|kind| (1..=6).map(move |number| format!("{kind} {number}"))).collect();
+    assert_eq!(texts(&open), names);
+    let (again, _) = after(Tuning::default(), "8 wait 8 wait");
+    assert!(!again.seats[0].map);
+    // With the delivery board open under it, neither covers the other.
+    let (both, _) = after(Tuning::default(), "8 wait start wait");
+    assert_eq!(texts(&both), names);
+    let list = drawn(&both);
+    let board = list.tagged("board").find_map(|command| match &command.op {
+        Op::RoundRect { rect, .. } => Some(*rect),
+        _ => None,
+    });
+    let board = board.expect("the board");
+    assert!(!World::map_frame(true).overlaps(board) && World::map_frame(false).overlaps(board), "{board:?}");
 }
 
 #[test]

@@ -3,8 +3,9 @@
 
 use engine::prelude::*;
 
-use crate::city::{self, MINIMAP, MINIMAP_ROOM, SiteKind, site_color};
+use crate::city::{self, SiteKind, site_color};
 use crate::look::{self, Look};
+use crate::minimap::{Chart, MINIMAP, MINIMAP_ROOM, WHOLE, WHOLE_OVER_BOARD};
 use crate::players::Player;
 use crate::route::{self, Route};
 use crate::{World, collide, goods, truck};
@@ -232,6 +233,13 @@ impl World {
         Rect::new(Self::CANVAS_SIZE.0 as f32 - HUD_MARGIN - side, HUD_MARGIN, side, side)
     }
 
+    /// Where the map of the whole city is while it is open: at the left, so the
+    /// truck is seen beside it, and smaller over the delivery board, `board`.
+    pub fn map_frame(board: bool) -> Rect {
+        let side = if board { WHOLE_OVER_BOARD } else { WHOLE } + MINIMAP_ROOM * 2.0;
+        Rect::new(HUD_MARGIN, HUD_MARGIN, side, side)
+    }
+
     /// The HUD: where the game is and the GPS at the top, the minimap at the
     /// top right, the speed and the keys at the bottom, or the delivery board
     /// in their place while it is open.
@@ -243,7 +251,10 @@ impl World {
         let height = Self::CANVAS_SIZE.1 as f32;
         let title = match self.in_yard(*me) {
             Some(site) => self.yard_note(*me, site),
-            None => format!("CITY - {}", palette.name),
+            None => {
+                let place = self.city.district(player.truck.pos).map_or("CITY", |district| district.name);
+                format!("{place} - {}", palette.name)
+            }
         };
         label(d, vec2(HUD_MARGIN, HUD_MARGIN), &title, HUD_SCALE, ink, paper, 0);
         if let Some(target) = player.target {
@@ -268,10 +279,14 @@ impl World {
             label(d, at, &gain, HUD_SCALE, ink, paper, 12);
         }
         let on_map = route.as_ref().map(|(route, line)| (route.target, line.as_slice()));
-        self.city.draw_minimap(d, look, Self::minimap_frame(), *view, player.truck.pos, on_map);
         let shared = self.is_shared();
-        if shared {
-            self.draw_others(eyes, d);
+        let round = Chart::round(&self.city, Self::minimap_frame(), player.truck.pos);
+        self.city.draw_chart(d, look, &round, *view, player.truck.pos, on_map, false);
+        self.draw_others(eyes, &round, d);
+        if self.seats[*seat].map {
+            let whole = Chart::whole(&self.city, Self::map_frame(self.seats[*seat].board.is_some()));
+            self.city.draw_chart(d, look, &whole, *view, player.truck.pos, on_map, true);
+            self.draw_others(eyes, &whole, d);
         }
         if self.seats[*seat].board.is_some() {
             self.draw_board(*seat, *me, look, d);
@@ -285,9 +300,9 @@ impl World {
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
         // The bank is for a world with more than one in it.
         let keys = if shared {
-            "ARROWS Z BRAKE X AUTO ENTER LOADS 1-4 COLOR 5 TRUCK 6 CAB 7 BANK"
+            "Z BRAKE X AUTO ENTER LOADS 1-4 COLOR 5 TRUCK 6 CAB 7 BANK 8 MAP"
         } else {
-            "ARROWS Z HANDBRAKE X AUTO ENTER LOADS 1-4 PALETTE 5 TRUCK 6 CAB"
+            "ARROWS Z BRAKE X AUTO ENTER LOADS 1-4 COLOR 5 TRUCK 6 CAB 8 MAP"
         };
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),
@@ -337,13 +352,15 @@ impl World {
         }
     }
 
-    /// The others: a dot each on the minimap.
-    fn draw_others(&self, eyes: &Eyes, d: &mut DrawList) {
+    /// The others: a dot each on `chart`, if they are on it.
+    fn draw_others(&self, eyes: &Eyes, chart: &Chart, d: &mut DrawList) {
         let p = eyes.look.palette;
-        let frame = World::minimap_frame();
         for at in self.here().into_iter().filter(|&at| at != eyes.at) {
             let player = &self.players[at];
-            let dot = self.city.minimap_at(frame, player.truck.pos);
+            if !chart.shows(player.truck.pos) {
+                continue;
+            }
+            let dot = chart.pinned(player.truck.pos);
             let color = if self.seat_of(at).is_none() { p.ink_text } else { p.tones(player.cab).roof };
             d.ellipse(dot, 3.5, 3.5, p.ink).tag("minimap", 9);
             d.ellipse(dot, 2.0, 2.0, color).tag("minimap", 9);

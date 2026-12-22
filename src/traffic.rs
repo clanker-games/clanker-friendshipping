@@ -69,8 +69,9 @@ const TRUCK_ROOM: f32 = 30.0;
 /// crosses its way.
 const TRUCK_SOON: [f32; 3] = [0.3, 0.6, 0.9];
 
-/// How many cells round a trip's two ends A* searches.
-const SEARCH_ROOM: i64 = 6;
+/// How many cells round a trip's two ends A* searches: enough for the way out
+/// of a neighborhood, which has few.
+const SEARCH_ROOM: i64 = 14;
 
 /// The cost of a cell, of a turn, and of turning back at a dead end, in A*.
 const STEP_COST: u32 = 2;
@@ -925,12 +926,7 @@ fn level(dir: Dir) -> bool {
 /// right-hand cell.
 pub fn lane(city: &City, cell: Spot, dir: Dir) -> f32 {
     let across = level(dir);
-    let band = city.roads.iter().find(|band| {
-        let c = band.cells;
-        band.across == across
-            && (i64::from(c.col)..i64::from(c.col + c.w)).contains(&cell.0)
-            && (i64::from(c.row)..i64::from(c.row + c.h)).contains(&cell.1)
-    });
+    let band = city.band(cell.0, cell.1, across);
     let (side, wide) = match (band, across) {
         (Some(band), true) => (i64::from(band.cells.row), band.cells.h),
         (Some(band), false) => (i64::from(band.cells.col), band.cells.w),

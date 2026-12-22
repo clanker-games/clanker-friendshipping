@@ -10,8 +10,8 @@
 //! Up is the throttle, Down the brake and then reverse, Left and Right steer,
 //! `a` is the handbrake, `b` turns the auto-steer on and off, `start` opens
 //! the delivery board, where the GPS's target is picked, the digit keys 1 to 4 pick the palette, 5 changes the
-//! vehicle, the small truck or the semi, 6 the cab's color, and 7 pays into
-//! the bank.
+//! vehicle, the small truck or the semi, 6 the cab's color, 7 pays into the
+//! bank, and 8 opens the map of the whole city.
 //!
 //! Up to eight play one world at once, of sixteen friends it may have, in a
 //! rollback match: `docs/worlds-plan.md`.
@@ -23,8 +23,9 @@
 //!   its skid marks.
 //! - [`collide`]: a turned box against a solid rectangle.
 //! - [`city`]: the city from its map: blocks, buildings, parks, sites, roads
-//!   and their lines, what is solid, each site's distance field, and the
-//!   minimap.
+//!   and their lines, its districts, what is solid, and each site's distance
+//!   field.
+//! - [`minimap`]: the city small, round the truck and whole.
 //! - [`route`]: the way along the road to a site, its length, and the GPS line.
 //! - [`driver`]: the auto-steer, which turns a route into the buttons a player
 //!   presses.
@@ -42,6 +43,7 @@ pub mod collide;
 pub mod driver;
 pub mod goods;
 pub mod look;
+pub mod minimap;
 pub mod palette;
 pub mod players;
 pub mod route;
@@ -55,7 +57,7 @@ use std::f32::consts::{PI, TAU};
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use city::{City, SiteId, SiteKind};
+use city::{CELL, City, SiteId, SiteKind};
 use driver::DriverTuning;
 use goods::{Goods, GoodsKind, Handled, Load, LoadTuning, Paid};
 use look::{SemiColors, Style};
@@ -199,6 +201,9 @@ struct Kept {
     players: Vec<KeptPlayer>,
     goods: Goods,
     bank: u32,
+    /// Which city it was made in, by [`City::print`]. Saves of v0.3 have none.
+    #[serde(default)]
+    city: u32,
 }
 
 impl World {
@@ -467,6 +472,9 @@ impl World {
                 events.push(Event::Gave { member, money, bank: self.bank });
             }
         }
+        if pressed.digit(8) {
+            self.seats[seat].map = !self.seats[seat].map;
+        }
         let player = &mut self.players[at];
         let takes_wheel = (!board && (pressed.up || pressed.down)) || pressed.left || pressed.right || pressed.a;
         if pressed.b || (player.autosteer.is_some() && takes_wheel) {
@@ -693,6 +701,7 @@ impl Game for World {
             players: self.players.iter().map(Player::keep).collect(),
             goods: self.goods.clone(),
             bank: self.bank,
+            city: self.city.print(),
         }))
     }
 
@@ -707,10 +716,14 @@ impl Game for World {
         for (player, kept) in world.players.iter_mut().zip(kept.players) {
             player.take(kept);
         }
-        // A city whose map has changed may have built over a truck.
+        // A city whose map has changed may have built over a truck, or put it
+        // where no road is near.
+        let moved = kept.city != world.city.print();
         for at in 0..MEMBERS {
             let truck = world.players[at].truck;
-            if world.players[at].seen && !world.has_room(&truck) {
+            let (col, row) = ((truck.pos.x / CELL).floor() as i64, (truck.pos.y / CELL).floor() as i64);
+            let lost = moved && !world.city.is_road(col, row);
+            if world.players[at].seen && (lost || !world.has_room(&truck)) {
                 world.park_new(at);
             }
         }

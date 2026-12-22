@@ -14,3 +14,7 @@ l lot #7a7582
 5 warehouse #f7f0e6
 6 pickup #e0795d
 7 dropoff #3e8088
+n lawn #c2c9a8
+u house #c47e66
+v drive #f2e6d5
+x container #6a86c2

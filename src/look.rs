@@ -47,6 +47,10 @@ pub enum Roof {
     Unit,
     /// A second, smaller roof inside the first.
     Inset,
+    /// A house's: two slopes from a ridge along its longer side.
+    Gable,
+    /// No roof but the tops of containers, side by side.
+    Containers,
 }
 
 /// A building: its footprint on the ground, which is what stops a truck, its
@@ -139,6 +143,12 @@ pub fn grow(rect: Rect, by: f32) -> Rect {
         rect.w + by * 2.0,
         rect.h + by * 2.0,
     )
+}
+
+/// The color `share` of the way from `a` to `b`, opaque.
+pub fn between(a: Color, b: Color, share: f32) -> Color {
+    let part = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * share).round() as u8;
+    Color::rgb(part(a.r, b.r), part(a.g, b.g), part(a.b, b.b))
 }
 
 /// `rect` moved by `by`.
@@ -322,6 +332,8 @@ impl Look<'_> {
                         d.round_rect(inner, 6.0, tones.face).tag("building", id);
                         d.round_rect(top, 6.0, tones.roof).tag("building", id);
                     }
+                    Roof::Gable => self.gable(d, roof, building.family, id),
+                    Roof::Containers => self.containers(d, roof, id),
                 }
             }
             Style::TopDown => {
@@ -365,8 +377,55 @@ impl Look<'_> {
                         d.rect(grow(roof, -12.0), tones.face).tag("building", id);
                         d.rect(grow(roof, -15.0), tones.roof).tag("building", id);
                     }
+                    Roof::Gable => self.gable(d, roof, building.family, id),
+                    Roof::Containers => self.containers(d, roof, id),
                 }
             }
+        }
+    }
+
+    /// The two slopes of a house's roof: the light is from the north-east, so
+    /// the north or the east one is lit.
+    fn gable(&self, d: &mut DrawList, roof: Rect, family: Family, id: u32) {
+        let tones = self.palette.tones(family);
+        let shade = between(tones.roof, tones.face, 0.65);
+        let (dark, ridge) = if roof.w >= roof.h {
+            let half = roof.h / 2.0;
+            (
+                Rect::new(roof.x, roof.y + half, roof.w, half),
+                Rect::new(roof.x, roof.y + half - 1.0, roof.w, 2.0),
+            )
+        } else {
+            let half = roof.w / 2.0;
+            (
+                Rect::new(roof.x, roof.y, half, roof.h),
+                Rect::new(roof.x + half - 1.0, roof.y, 2.0, roof.h),
+            )
+        };
+        d.rect(roof, tones.roof).tag("building", id);
+        d.rect(dark, shade).tag("building", id);
+        d.rect(ridge, tones.deep).tag("building", id);
+    }
+
+    /// The tops of a row of containers, side by side along its longer side,
+    /// each in a color of its own.
+    fn containers(&self, d: &mut DrawList, top: Rect, id: u32) {
+        const WIDE: f32 = 30.0;
+        let across = top.w >= top.h;
+        let long = if across { top.w } else { top.h };
+        let count = (long / WIDE).round().max(1.0);
+        let each = long / count;
+        for at in 0..count as u32 {
+            let from = at as f32 * each;
+            let part = if across {
+                Rect::new(top.x + from, top.y, each, top.h)
+            } else {
+                Rect::new(top.x, top.y + from, top.w, each)
+            };
+            let family = Family::ALL[(id.wrapping_mul(7) + at * at + at * 3) as usize % Family::ALL.len()];
+            let tones = self.palette.tones(family);
+            d.rect(grow(part, -0.5), tones.deep).tag("building", id);
+            d.rect(grow(part, -3.0), tones.face).tag("building", id);
         }
     }
 

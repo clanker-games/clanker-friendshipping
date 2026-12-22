@@ -9,7 +9,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use engine::prelude::*;
-use friendshipping::city::{City, SiteId, SiteKind};
+use friendshipping::city::{CELL, City, SiteId, SiteKind, Use};
 use friendshipping::goods::{self, GoodsKind, Load};
 use friendshipping::players::{KeptPlayer, Player};
 use friendshipping::truck::Truck;
@@ -366,6 +366,46 @@ fn a_save_of_v0_3_whose_loads_never_waited_still_loads() {
 }
 
 #[test]
+fn a_truck_saved_in_another_city_is_parked_on_a_road_of_this_one_with_its_money() {
+    #[derive(Serialize)]
+    struct Elsewhere {
+        players: Vec<KeptPlayer>,
+        goods: goods::Goods,
+        bank: u32,
+        city: u32,
+    }
+    let mut world = World::new(1, Tuning::default());
+    let on_road = |world: &World| {
+        let (col, row) = world.city.cell_at(world.players[0].truck.pos).expect("a cell");
+        world.city.use_at(col, row) == Some(Use::Road)
+    };
+    // On a lawn, where a truck may well stand.
+    let city = world.city.clone();
+    let lawn = (0..city.rows).flat_map(|row| (0..city.cols).map(move |col| (col, row)))
+        .filter(|&(col, row)| city.use_at(col, row) == Some(Use::Lawn))
+        .map(|(col, row)| vec2(col as f32 + 0.5, row as f32 + 0.5) * CELL)
+        .find(|&pos| {
+            let around = Rect::new(pos.x - 50.0, pos.y - 50.0, 100.0, 100.0);
+            !city.solids_near(around).iter().any(|solid| solid.overlaps(around))
+        })
+        .expect("a lawn with room");
+    world.players[0].seen = true;
+    world.players[0].truck.pos = lawn;
+    world.players[0].haul.money = 700;
+    let here = World::load(1, Tuning::default(), &world.save().expect("a save")).expect("it loads");
+    assert_eq!(here.players[0].truck.pos, lawn, "in the same city it stays");
+    let save = Save::of(&Elsewhere {
+        players: world.players.iter().map(Player::keep).collect(),
+        goods: world.goods.clone(),
+        bank: 0,
+        city: city.print() ^ 1,
+    });
+    let moved = World::load(1, Tuning::default(), &save).expect("it loads");
+    assert!(on_road(&moved), "at {:?}", moved.players[0].truck.pos);
+    assert_eq!(moved.players[0].haul.money, 700);
+}
+
+#[test]
 fn the_crates_the_badges_the_stripe_and_the_hud_show_the_goods() {
     let mut world = in_town();
     let waiting = world.goods.docks[0].load.expect("a load");
@@ -466,11 +506,23 @@ fn a_load_out_of_place_fails_the_check() {
 }
 
 #[test]
-fn the_goods_are_the_same_every_run_and_go_on_from_a_snapshot() {
+fn the_goods_are_the_same_every_run() {
+    check_determinism(&a_pickup()).expect("the run is the same twice");
+}
+
+#[test]
+fn the_goods_go_on_from_a_snapshot() {
+    check_restore(&a_pickup()).expect("the run goes on from a snapshot");
+}
+
+/// The auto-steer from the start to its first pickup and on.
+fn a_pickup() -> Run<World> {
     let script = Script::parse_inline("b wait:3100").expect("a valid inline script");
     let run = Run::<World>::new(1, Tuning::default(), script);
-    check_determinism(&run).expect("the run is the same twice");
-    check_restore(&run).expect("the run goes on from a snapshot");
+    let mut runner = run.runner();
+    runner.run_to(run.end());
+    assert_eq!(runner.into_state().players[0].haul.pickups, 1);
+    run
 }
 
 #[test]

@@ -211,13 +211,21 @@ fn every_pickup_reaches_every_drop_off_along_the_road() {
             let least = ((apart.x.abs() + apart.y.abs()) / CELL) as u32;
             assert!(length + 12 >= least, "{} to {}: {length} cells, {least} apart", from.label(), to.label());
             assert!(length <= least * 3 / 2 + 10, "{} to {}: {length} cells, {least} apart", from.label(), to.label());
-            assert_eq!(city.route_length(to, from).map(|back| back.abs_diff(length) <= 2), Some(true));
+            // The way back is as long, but for the lot beside a yard, which a truck
+            // may cross to the road on its way out.
+            let back = city.route_length(to, from).expect("a way back");
+            assert!(back.abs_diff(length) <= ENTRY_REACH, "{} to {}: {length} cells, and {back} back", from.label(), to.label());
             lengths.push(length);
         }
     }
-    // Far apart, as the city's test of its sites has them, and within the
-    // city's corner to corner, 400 cells.
-    assert!(lengths.iter().all(|&length| (30..400).contains(&length)), "{lengths:?}");
+    // At `pace`, most take the minute or more that the design asks, and the
+    // longest under two and a half. The shortest fall short of it, at 40 seconds.
+    lengths.sort_unstable();
+    let seconds = |cells: u32| cells as f32 * CELL / Tuning::default().loads.pace;
+    let (first, last) = (seconds(lengths[0]), seconds(lengths[lengths.len() - 1]));
+    assert!(first > 35.0 && last < 150.0, "{first} to {last} seconds");
+    let asked = lengths.iter().filter(|&&length| seconds(length) >= 60.0).count();
+    assert!(asked * 5 >= lengths.len() * 3, "{asked} of {}: {lengths:?}", lengths.len());
 }
 
 #[test]

@@ -12,10 +12,15 @@ v0.3, dated today, and commits nothing. -->
 ## Gameplay
 
 - A load that waits pays more: after a minute at its pickup its pay starts to rise, up to twice as much.
+- A new city, more than twice the size: a downtown of tall buildings round a central park, quiet suburbs of houses, lawns and driveways, and industry on the edges with warehouses and stacks of containers. Wide avenues join them.
+- Most deliveries are longer and pay more: most pickups are in industry, and every drop-off is in the suburbs. Your money and your load come with you, and a truck that is off the road is parked near the middle of the new city.
 
 ## Interface
 
 - Enter opens the delivery board: every load with its pay, its distance and about how long it takes, or, with a load on, the drop-offs that take it. Pick one with Up, Down and Enter or with its number, and the GPS goes there. It takes the place of stepping through the sites with Enter.
+- The minimap shows the streets round you, with the sites farther off as dots on its edge.
+- 8 opens a map of the whole city, with every site's name.
+- The top line names the part of town you are in.
 
 ## Fixes
 

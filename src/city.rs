@@ -1,7 +1,8 @@
-//! The city of build step 3, read from `assets/city.map`, which
-//! `scripts/make_city.py` writes: a grid of streets and avenues, blocks of
-//! buildings, parks, parking lots, and the yards of 6 pickups (DF) and 6
-//! drop-offs (RF). Each cell is [`CELL`] pixels a side.
+//! The city, read from `assets/city.map`, which `scripts/make_city.py` writes:
+//! districts of a downtown, a midtown, suburbs and industry with avenues
+//! between them, their streets, blocks of buildings, houses with lawns and
+//! driveways, warehouses, containers, parks, parking lots, and the yards of 6
+//! pickups (DF) and 6 drop-offs (RF). Each cell is [`CELL`] pixels a side.
 //!
 //! The map holds what each cell is; this module works out the rest from it once,
 //! when the city is made: each block, building, park, lot and yard as a
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::look::{Building, CURB, LIFT, Look, Roof, SIDEWALK, Style, grow};
+use crate::look::{Building, CURB, LIFT, Look, Roof, SIDEWALK, Style, between, grow};
 use crate::palette::Family;
 use crate::street::LOT_MARK_ALPHA;
 
@@ -54,6 +55,14 @@ const TREE_RADIUS: (f32, f32) = (13.0, 18.0);
 /// The least and most height of a building's face, in pixels.
 const HEIGHT: (f32, f32) = (6.0, 16.0);
 const WAREHOUSE_HEIGHT: f32 = 12.0;
+/// Of a downtown building, of a midtown one, of a house, and of a container.
+const DOWNTOWN_HEIGHT: (f32, f32) = (11.0, 16.0);
+const MIDTOWN_HEIGHT: (f32, f32) = (6.0, 11.0);
+const HOUSE_HEIGHT: (f32, f32) = (5.0, 7.5);
+const CONTAINER_HEIGHT: f32 = 6.0;
+
+/// How wide a driveway is.
+const DRIVE_WIDTH: f32 = 34.0;
 
 /// Painted lines: a lane dash and the gap after it, how far the lines stop
 /// short of a crossing, and the bars of a crosswalk.
@@ -69,10 +78,6 @@ const CROSSWALK_EVERY: f32 = 16.0;
 const BAY_EVERY: f32 = 32.0;
 const BAY_LINE: f32 = 2.0;
 
-/// The minimap: its side in pixels, and the room round it inside its frame.
-pub const MINIMAP: f32 = 200.0;
-pub const MINIMAP_ROOM: f32 = 8.0;
-
 /// What a cell of the map is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Use {
@@ -87,6 +92,14 @@ pub enum Use {
     Warehouse,
     Pickup,
     Dropoff,
+    /// The grass round a house.
+    Lawn,
+    /// Lawn with a tree on it.
+    LawnTree,
+    House,
+    Drive,
+    /// A row of containers, side by side.
+    Container,
 }
 
 impl Use {
@@ -105,6 +118,11 @@ impl Use {
             "warehouse" => Use::Warehouse,
             "pickup" => Use::Pickup,
             "dropoff" => Use::Dropoff,
+            "lawn" => Use::Lawn,
+            "lawn_tree" => Use::LawnTree,
+            "house" => Use::House,
+            "drive" => Use::Drive,
+            "container" => Use::Container,
             _ => return None,
         })
     }
@@ -139,6 +157,35 @@ impl Cells {
     }
 }
 
+/// What a part of the city is like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DistrictKind {
+    Downtown,
+    Midtown,
+    Suburb,
+    Industry,
+}
+
+impl DistrictKind {
+    /// Each, by the name of its mark on the map.
+    const ALL: [(&'static str, DistrictKind); 4] = [
+        ("downtown", DistrictKind::Downtown),
+        ("midtown", DistrictKind::Midtown),
+        ("suburb", DistrictKind::Suburb),
+        ("industry", DistrictKind::Industry),
+    ];
+}
+
+/// A part of the city between avenues, from the road cell at its north-west
+/// corner, which the map marks, to the next district.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct District {
+    pub kind: DistrictKind,
+    pub cells: Cells,
+    /// What the HUD calls it: the districts of a suburb share a name.
+    pub name: &'static str,
+}
+
 /// What lies flat on a block's ground.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AreaKind {
@@ -146,6 +193,9 @@ pub enum AreaKind {
     Pond,
     Lot,
     Yard(SiteKind),
+    /// The grass of a block of houses.
+    Lawn,
+    Drive,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -296,6 +346,8 @@ pub struct Plan {
     pub areas: Vec<Area>,
     /// The buildings and the warehouses, each solid on its footprint.
     pub buildings: Vec<Building>,
+    /// The districts, in rows from the north-west; none on a map with no marks.
+    pub districts: Vec<District>,
     /// Where each tree's foot is, and its crown's radius.
     pub trees: Vec<(Vec2, f32)>,
     pub sites: Vec<Site>,
@@ -308,6 +360,9 @@ pub struct Plan {
     solid_at: Vec<Option<u32>>,
     /// Whether each cell is road, row by row.
     road_at: Vec<bool>,
+    /// The band across, and the one up and down, that each cell of road is in,
+    /// row by row, as indexes into `roads`.
+    band_at: Vec<[Option<u32>; 2]>,
     /// The distance field of each site, by its index in `sites`.
     fields: Fields,
     /// Where the player's truck starts: the middle of the map's `start` cell.
@@ -324,7 +379,7 @@ impl TryFrom<Map> for City {
     type Error = String;
 
     fn try_from(map: Map) -> Result<City, String> {
-        City::new(map)
+        City::shared(map)
     }
 }
 
@@ -335,16 +390,21 @@ impl City {
     /// It is worked out once: a save loaded, as the per-step check does each
     /// step, shares the city of the last.
     pub fn load() -> City {
-        static LAST: Mutex<Option<City>> = Mutex::new(None);
-        let map = Map::load::<crate::World>(MAP);
-        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(city) = last.as_ref().filter(|city| city.map == map) {
-            return city.clone();
-        }
-        match City::new(map) {
-            Ok(city) => last.insert(city).clone(),
+        match City::shared(Map::load::<crate::World>(MAP)) {
+            Ok(city) => city,
             Err(error) => panic!("assets/city.map: {error}"),
         }
+    }
+
+    /// The city of a map: the last one worked out here, if it was of the same
+    /// map, and a new one if not. A state read back shares it too.
+    fn shared(map: Map) -> Result<City, String> {
+        static LAST: Mutex<Option<City>> = Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(city) = last.as_ref().filter(|city| city.map == map) {
+            return Ok(city.clone());
+        }
+        Ok(last.insert(City::new(map)?).clone())
     }
 
     /// Works out a city from a map, or says what about the map is wrong.
@@ -394,10 +454,25 @@ impl City {
                 Use::Dropoff => 4,
                 Use::Warehouse => 5,
                 Use::Building(family) => 6 + family as u8,
+                Use::Lawn | Use::LawnTree => return None,
+                Use::House => 10,
+                Use::Drive => 11,
+                Use::Container => 12,
             })
         };
         let things = regions(cols, rows, |col, row| group(at(col, row)));
+        let districts = districts(&map, cols, rows);
         let mut areas = Vec::new();
+        // A block with a lawn is lawn all over, under its houses and drives.
+        for &block in &blocks {
+            let lawn = |col, row| matches!(at(col, row), Use::Lawn | Use::LawnTree);
+            if block.rows().any(|row| block.cols().any(|col| lawn(col, row))) {
+                areas.push(Area {
+                    kind: AreaKind::Lawn,
+                    rect: grow(block.rect(), -KERB),
+                });
+            }
+        }
         let mut buildings = Vec::new();
         let mut sites: Vec<Site> = Vec::new();
         let mut solids = Vec::new();
@@ -447,20 +522,43 @@ impl City {
                         });
                     }
                 }
-                Use::Warehouse | Use::Building(_) => {
+                Use::Drive => areas.push(Area {
+                    kind: AreaKind::Drive,
+                    rect: drive(cells, |col, row| (col < cols && row < rows).then(|| at(col, row))),
+                }),
+                Use::Warehouse | Use::Building(_) | Use::House | Use::Container => {
                     let rect = clip(grow(cells.rect(), -BUILDING_ROOM), grow(ground, -BUILDING_ROOM));
                     let hash = mix(cells.col, cells.row);
+                    let tall = |(low, high): (f32, f32)| low + (hash % 1000) as f32 / 999.0 * (high - low);
                     let building = if let Use::Building(family) = first {
-                        let span = HEIGHT.1 - HEIGHT.0;
+                        let district = district_of(&districts, cells.col, cells.row).map(|district| district.kind);
                         Building {
                             rect,
-                            height: HEIGHT.0 + (hash % 1000) as f32 / 999.0 * span,
+                            height: tall(match district {
+                                Some(DistrictKind::Downtown) => DOWNTOWN_HEIGHT,
+                                Some(DistrictKind::Midtown) => MIDTOWN_HEIGHT,
+                                _ => HEIGHT,
+                            }),
                             family,
                             roof: match (hash / 1000) % 3 {
                                 0 => Roof::Plain,
                                 1 => Roof::Unit,
                                 _ => Roof::Inset,
                             },
+                        }
+                    } else if first == Use::House {
+                        Building {
+                            rect,
+                            height: tall(HOUSE_HEIGHT),
+                            family: Family::ALL[(hash / 1000) as usize % Family::ALL.len()],
+                            roof: Roof::Gable,
+                        }
+                    } else if first == Use::Container {
+                        Building {
+                            rect,
+                            height: CONTAINER_HEIGHT,
+                            family: Family::ALL[(hash / 1000) as usize % Family::ALL.len()],
+                            roof: Roof::Containers,
                         }
                     } else {
                         // A warehouse takes the family that goes with its yard.
@@ -496,7 +594,7 @@ impl City {
         let mut trees = Vec::new();
         for row in 0..rows {
             for col in 0..cols {
-                if at(col, row) == Use::Tree {
+                if matches!(at(col, row), Use::Tree | Use::LawnTree) {
                     let hash = mix(col, row);
                     let jitter = |of: u32| (of % 1000) as f32 / 999.0 * 2.0 - 1.0;
                     let middle = Cells { col, row, w: 1, h: 1 }.rect().center();
@@ -508,6 +606,14 @@ impl City {
         }
 
         let roads = bands(cols, rows, |col, row| at(col, row) == Use::Road);
+        let mut band_at = vec![[None; 2]; uses.len()];
+        for (index, band) in roads.iter().enumerate() {
+            for row in band.cells.rows() {
+                for col in band.cells.cols() {
+                    band_at[(row * cols + col) as usize][usize::from(!band.across)] = Some(index as u32);
+                }
+            }
+        }
         let mut marks = road_marks(&roads);
         for area in &areas {
             if area.kind == AreaKind::Lot {
@@ -547,6 +653,7 @@ impl City {
             blocks,
             areas,
             buildings,
+            districts,
             trees,
             sites,
             roads,
@@ -554,6 +661,7 @@ impl City {
             solids,
             solid_at,
             road_at: uses.iter().map(|&cell| cell == Use::Road).collect(),
+            band_at,
             fields: Fields(fields),
             start,
         })))
@@ -566,8 +674,31 @@ impl City {
             && self.road_at[(row * i64::from(self.cols) + col) as usize]
     }
 
+    /// The band of road that a cell is in, `across` or up and down, if it is
+    /// in one of three cells or more that way.
+    pub fn band(&self, col: i64, row: i64, across: bool) -> Option<&Band> {
+        if !self.is_road(col, row) {
+            return None;
+        }
+        let index = self.band_at[(row * i64::from(self.cols) + col) as usize][usize::from(!across)]?;
+        Some(&self.roads[index as usize])
+    }
+
     pub fn map(&self) -> &Map {
         &self.map
+    }
+
+    /// The district that a point of the world is in, its roads to the south
+    /// and east included; none on a map with no marks.
+    pub fn district(&self, point: Vec2) -> Option<&District> {
+        let (col, row) = self.cell_at(point)?;
+        district_of(&self.districts, col, row)
+    }
+
+    /// A number for the map's roads, for a save to tell whether the city is
+    /// the one it was made in.
+    pub fn print(&self) -> u32 {
+        (self.road_at.iter()).fold(0x811C_9DC5, |hash, &road| (hash ^ u32::from(road)).wrapping_mul(0x0100_0193))
     }
 
     /// The index in `sites` of the site `id` names, if the city has it.
@@ -654,6 +785,8 @@ impl City {
         for area in self.areas.iter().filter(|area| area.rect.overlaps(view)) {
             match area.kind {
                 AreaKind::Park => look.grass(d, area.rect),
+                AreaKind::Lawn => look.lawn(d, area.rect),
+                AreaKind::Drive => look.drive(d, area.rect),
                 AreaKind::Pond => look.pond(d, area.rect),
                 AreaKind::Lot => look.lot(d, area.rect),
                 AreaKind::Yard(kind) => {
@@ -688,62 +821,6 @@ impl City {
             .filter(|&id| reach.contains(self.trees[id].0))
             .collect();
         (buildings, trees)
-    }
-
-    /// Where the point `point` of the city is on the minimap in `frame`.
-    pub fn minimap_at(&self, frame: Rect, point: Vec2) -> Vec2 {
-        let scale = MINIMAP / (self.cols.max(self.rows) as f32 * CELL);
-        grow(frame, -MINIMAP_ROOM).pos() + point * scale
-    }
-
-    /// The whole city small, in `frame`'s top-right: the roads, the parks and
-    /// ponds, the sites, the view, the route to the target and the truck. The
-    /// target's dot is larger, in a ring. Every part is tagged `minimap`.
-    pub fn draw_minimap(&self, d: &mut DrawList, look: &Look, frame: Rect, view: Rect, truck: Vec2, route: Option<(SiteId, &[Vec2])>) {
-        let p = look.palette;
-        let scale = MINIMAP / (self.cols.max(self.rows) as f32 * CELL);
-        let inner = grow(frame, -MINIMAP_ROOM);
-        let at = |point: Vec2| self.minimap_at(frame, point);
-        let small = |rect: Rect| Rect::new(inner.x + rect.x * scale, inner.y + rect.y * scale, rect.w * scale, rect.h * scale);
-        d.round_rect(frame, MINIMAP_ROOM * 1.5, p.ink).tag("minimap", 0);
-        d.rect(small(self.world), p.sidewalk).tag("minimap", 1);
-        for band in &self.roads {
-            d.rect(small(band.cells.rect()), p.road).tag("minimap", 2);
-        }
-        for area in &self.areas {
-            let color = match area.kind {
-                AreaKind::Park => p.grass,
-                AreaKind::Pond => p.water,
-                AreaKind::Lot | AreaKind::Yard(_) => continue,
-            };
-            d.rect(small(area.rect), color).tag("minimap", 3);
-        }
-        let view = small(view);
-        let edge = 1.0;
-        for side in [
-            Rect::new(view.x, view.y, view.w, edge),
-            Rect::new(view.x, view.bottom() - edge, view.w, edge),
-            Rect::new(view.x, view.y, edge, view.h),
-            Rect::new(view.right() - edge, view.y, edge, view.h),
-        ] {
-            d.rect(side, p.ink).tag("minimap", 4);
-        }
-        if let Some((target, points)) = route {
-            let small: Vec<Vec2> = points.iter().map(|&point| at(point)).collect();
-            d.stroke(&small, 2.5, site_color(look, target.kind)).tag("minimap", 7);
-        }
-        for site in &self.sites {
-            let color = site_color(look, site.kind);
-            let center = at(site.yard.center());
-            if route.is_some_and(|(target, _)| target == site.id()) {
-                d.ellipse(center, 8.0, 8.0, p.ink).tag("minimap", 8);
-                d.ellipse(center, 6.0, 6.0, color).tag("minimap", 8);
-            } else {
-                d.ellipse(center, 4.0, 4.0, color).tag("minimap", 5);
-            }
-        }
-        d.ellipse(at(truck), 4.0, 4.0, p.ink).tag("minimap", 6);
-        d.ellipse(at(truck), 2.5, 2.5, p.trailer).tag("minimap", 6);
     }
 }
 
@@ -798,6 +875,78 @@ impl Region {
 
     fn corner(&self) -> String {
         format!("{},{}", self.cells.col, self.cells.row)
+    }
+}
+
+/// The districts whose corners the map marks: each reaches east and south to
+/// the next row and column of marks, or the map's edge.
+fn districts(map: &Map, cols: u32, rows: u32) -> Vec<District> {
+    let mut marks: Vec<(u32, u32, DistrictKind)> = (DistrictKind::ALL.iter())
+        .flat_map(|&(name, kind)| map.spawns_of(name).map(move |cell| (cell.row, cell.col, kind)))
+        .collect();
+    marks.sort_unstable_by_key(|&(row, col, _)| (row, col));
+    let after = |lines: &[u32], line: u32, end: u32| lines.iter().copied().filter(|&other| other > line).min().unwrap_or(end);
+    let starts = |of: fn(&(u32, u32, DistrictKind)) -> u32| marks.iter().map(of).collect::<Vec<u32>>();
+    let (tops, lefts) = (starts(|mark| mark.0), starts(|mark| mark.1));
+    (marks.iter())
+        .map(|&(row, col, kind)| {
+            let cells = Cells {
+                col,
+                row,
+                w: after(&lefts, col, cols) - col,
+                h: after(&tops, row, rows) - row,
+            };
+            let from_middle = cells.rect().center() - vec2(cols as f32, rows as f32) * (CELL / 2.0);
+            District {
+                kind,
+                cells,
+                name: district_name(kind, from_middle),
+            }
+        })
+        .collect()
+}
+
+/// What a district `from` the city's middle is called.
+fn district_name(kind: DistrictKind, from: Vec2) -> &'static str {
+    let side = match (from.x.abs() > from.y.abs(), from.x > 0.0, from.y > 0.0) {
+        (true, false, _) => 0,
+        (true, true, _) => 1,
+        (false, _, false) => 2,
+        (false, _, true) => 3,
+    };
+    match kind {
+        DistrictKind::Downtown => "DOWNTOWN",
+        DistrictKind::Midtown => ["WEST SIDE", "EAST SIDE", "NORTH SIDE", "SOUTH SIDE"][side],
+        DistrictKind::Industry => ["WEST WORKS", "EAST WORKS", "NORTH WORKS", "SOUTH WORKS"][side],
+        DistrictKind::Suburb => match (from.x > 0.0, from.y > 0.0) {
+            (false, false) => "MAPLE HILLS",
+            (true, false) => "ORCHARD PARK",
+            (false, true) => "WILLOW GROVE",
+            (true, true) => "SUNNY ACRES",
+        },
+    }
+}
+
+fn district_of(districts: &[District], col: u32, row: u32) -> Option<&District> {
+    (districts.iter()).find(|district| district.cells.cols().contains(&col) && district.cells.rows().contains(&row))
+}
+
+/// A driveway on `cells`, a strip one cell wide: down the middle of them, from
+/// the street at one end, over the sidewalk, to beside the house.
+fn drive(cells: Cells, at: impl Fn(u32, u32) -> Option<Use>) -> Rect {
+    let whole = cells.rect();
+    let road = |col: Option<u32>, row: Option<u32>| matches!((col, row), (Some(col), Some(row)) if at(col, row) == Some(Use::Road));
+    let end = BUILDING_ROOM;
+    if cells.h >= cells.w {
+        let up = road(Some(cells.col), cells.row.checked_sub(1));
+        let down = road(Some(cells.col), Some(cells.row + cells.h));
+        let (top, bottom) = (if up { 0.0 } else { end }, if down { 0.0 } else { end });
+        Rect::new(whole.center().x - DRIVE_WIDTH / 2.0, whole.y + top, DRIVE_WIDTH, whole.h - top - bottom)
+    } else {
+        let west = road(cells.col.checked_sub(1), Some(cells.row));
+        let east = road(Some(cells.col + cells.w), Some(cells.row));
+        let (left, right) = (if west { 0.0 } else { end }, if east { 0.0 } else { end });
+        Rect::new(whole.x + left, whole.center().y - DRIVE_WIDTH / 2.0, whole.w - left - right, DRIVE_WIDTH)
     }
 }
 
@@ -1069,6 +1218,22 @@ impl Look<'_> {
                 d.rect(rect, self.palette.grass);
             }
         }
+    }
+
+    /// The lawn of a block of houses: a park's grass, half way to the block's
+    /// ground, so the two are told apart.
+    pub fn lawn(&self, d: &mut DrawList, rect: Rect) {
+        let radius = if self.style == Style::Flat { 10.0 } else { 0.0 };
+        d.round_rect(rect, radius, self.lawn_color());
+    }
+
+    pub fn lawn_color(&self) -> Color {
+        between(self.palette.grass, self.palette.ground, 0.35)
+    }
+
+    /// A house's driveway, over the sidewalk to the street.
+    pub fn drive(&self, d: &mut DrawList, rect: Rect) {
+        d.rect(rect, self.palette.sidewalk);
     }
 
     /// A pond, with a rim in the top-down style.

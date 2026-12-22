@@ -151,6 +151,8 @@ pub struct Seat {
     pub prev_input: Input,
     /// The site marked on the delivery board, while it is open.
     pub board: Option<SiteId>,
+    /// Whether the map of the whole city is open: `8` opens and closes it.
+    pub map: bool,
 }
 
 impl Seat {
@@ -237,6 +239,7 @@ impl World {
             camera: Vec2::ZERO,
             prev_input: input,
             board: None,
+            map: false,
         };
         self.seats[seat].camera = self.camera_target(at);
         self.fill_round(seat);
