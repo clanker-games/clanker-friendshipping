@@ -11,6 +11,7 @@
 //! and it is made again from it when a state is read back.
 
 use std::fmt;
+use std::ops::Deref;
 use std::sync::Arc;
 
 use engine::prelude::*;
@@ -262,10 +263,29 @@ impl Mark {
     }
 }
 
-/// The city: its map, and everything worked out from it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// The city, which no step changes, so its copies share one [`Plan`]: a match
+/// copies the world every step.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(try_from = "Map", into = "Map")]
-pub struct City {
+pub struct City(Arc<Plan>);
+
+impl Deref for City {
+    type Target = Plan;
+
+    fn deref(&self) -> &Plan {
+        &self.0
+    }
+}
+
+impl PartialEq for City {
+    fn eq(&self, other: &City) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0.map == other.0.map
+    }
+}
+
+/// The city's map, and everything worked out from it.
+#[derive(Clone, Debug)]
+pub struct Plan {
     map: Map,
     /// Its size in cells, and in the world.
     pub cols: u32,
@@ -296,7 +316,7 @@ pub struct City {
 
 impl From<City> for Map {
     fn from(city: City) -> Map {
-        city.map
+        city.map.clone()
     }
 }
 
@@ -510,7 +530,7 @@ impl City {
             })
             .collect();
 
-        Ok(City {
+        Ok(City(Arc::new(Plan {
             map,
             cols,
             rows,
@@ -527,7 +547,7 @@ impl City {
             road_at: uses.iter().map(|&cell| cell == Use::Road).collect(),
             fields: Fields(fields),
             start,
-        })
+        })))
     }
 
     /// Whether the cell at `col`, `row` is road; false off the map.
