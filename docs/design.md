@@ -20,6 +20,7 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - **Playing together is a shared world of the engine** since 2026-12-22, the owner's ask: up to eight trucks at once of sixteen friends, machine to machine, a bot at the wheel for half pay while a member is away and anyone else is in, a shared bank the key 7 pays into, and everything kept between sessions, `Play alone` too. `docs/online.md` is how it works, `docs/worlds-plan.md` why and what it cost. It took the place of the game's own SpacetimeDB server of 2026-12-01, whose code git keeps at `91535ce` and whose hosted database, `clanker-friendshipping`, waits for the owner's word to be deleted. Not released yet, and no two people have played it.
 - The semi, the owner's sprite sheet of 2026-12-02 and their ask for a second vehicle, is built, 2026-12-02: a player drives the small truck or the semi, 112 × 28 with a trailer and its tractor alone, the bobtail, while it has no load, and the key 5 changes between them; the trailer is one of five freights by the pickup the load came from; the key 6 turns the cab through the four colors. The auto-steer drives a loaded semi and a bobtail from every pickup to every drop-off. "The semi: what was built" below has the rest. Online, every player sees each truck as the vehicle its player drives, and the bots drive both. It waits on the owner's look in `cargo play`, and online on the owner's look on Maincloud.
 - The cars no longer pile onto each other round the truck at a crossing, 2026-12-02: a car never moves into a car ahead of it, and a ring of cars waiting for each other lets go one that is not blocked by the other's body. "Traffic: what was built" has the rest.
+- The driving and the roads were changed after a player's feedback on v0.1, JT's, 2026-12-22: a top speed the truck reaches, turns that cost less, wider roads, and a drift and a spinout. "JT's feedback: what was built" at the end of the build notes has the numbers, and where they differ from an earlier section, they are today's.
 - Next: the owner drives the city among the cars, tunes the truck and the traffic, and plays the loop; then step 7, the neglect bonus and the delivery board (the driver multiplier is built, `[world] bot_pay`).
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
@@ -441,6 +442,17 @@ Built 2026-12-02, from the "Truck sprite sheet" of the owner's canvas, at their 
 
 Each phase should be playable before the next one starts. On this engine a world is a shared world (A191): the hub keeps its save, with the banks and the counts of its members, and no server runs it.
 
+## JT's feedback: what was built
+
+Built 2026-12-22, from three ideas sent from the launcher on v0.1.
+
+- **Speed.** `max_speed` was 500, and the drag held the truck to 304, 17 seconds to 300. The throttle now makes up the drag and the road, so `accel` is what the truck gains: in full up to `ease`, nine tenths, of `max_speed`, and past it less and less. The small truck gets to 315 in 4.5 s and creeps up to 350; the semi goes to 320 with its trailer and 380 without. Reverse goes to half of each.
+- **Turns.** The grip took all of a slide's speed. Now `carry`, 0.35, of it rolls on forward, so a quarter turn at full speed costs about a tenth of it, where it cost 28%, and a longer one more.
+- **Roads.** `city::CELL` is 80 pixels, from 64, and a sidewalk 20, from 14. The map is the same cells, so blocks, buildings and distances grew by a quarter too, and the city is 16,000 pixels a side. A route pays by the cell, as before. The cars live within 22 cells, from 24, so a screen has about as many.
+- **Drift and spinout.** `Truck::turning` counts the seconds a turn is held on the throttle over `drift_speed`. From `drift_after`, 0.9 s, the grip falls to `drift_grip`; at `spin_after`, 2 s, the truck spins once round on locked wheels (`Truck::spin`, the event `spun_out`, the goal `spin`). Letting go of either runs the count down twice as fast, and steering the other way starts it again. A quarter turn takes 0.87 s and a half turn 1.75 s, so a corner does neither and a U-turn drifts. A hit ends a spin. From 400 places on the city's roads, a turn held at speed came to a drift in about 6 of 10 and to a spinout in 1 of 4; the rest met a building first.
+- **The auto-steer** is down to its corner speed 32 pixels before a turn and keeps it until it is nearly straight, and backs up at a speed of its own, `back_speed`. It never spins out, which a test holds.
+- **Jams end.** About one drive in 15 of the auto-steer stood for good among cars at a crossing, in v0.2 too. A car that has stood 5 s in a ring of cars that wait for each other, or in the way of an auto-steer, goes from the street, one at a time, in view or not. `cargo run --release -q -p tools --example drives` measures it: 240 drives of 240 arrive, in 66 s each, where 112 of 120 did, in 53 s.
+
 ## Open questions
 
 About the game, from the first draft where they still apply:
@@ -456,7 +468,7 @@ New with free driving:
 
 - [ ] What does leaving the road cost: nothing, a lower speed on grass and sidewalks, a fine, damage to the cargo?
 - [ ] What does hitting a building or a parked car cost? Or a car of the traffic: today the truck bumps off it, and nothing more.
-- [ ] Is there a handbrake, or does a drift come from speed and steering alone?
+- [x] Is there a handbrake, or does a drift come from speed and steering alone? Both, since 2026-12-22.
 - [ ] Does the truck bend between cab and trailer, or is it one rigid shape? The owner's semi sheet says rigid, and the semi is built so.
 - [ ] What does the semi give for its size? Today it drives slower and needs more room, for the same pay as the small truck.
 - [ ] Is a route's distance for the reward still the road route, when a truck may cut across a lot?
