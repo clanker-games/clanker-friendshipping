@@ -63,7 +63,7 @@ fn ids(list: &DrawList, kind: &str) -> BTreeSet<u32> {
 fn the_city_is_made_from_its_map() {
     let city = City::load();
     assert_eq!((city.cols, city.rows), (200, 200));
-    assert_eq!(city.world, Rect::new(0.0, 0.0, 12_800.0, 12_800.0));
+    assert_eq!(city.world, Rect::new(0.0, 0.0, 16_000.0, 16_000.0));
     assert!(city.buildings.len() > 3000, "{} buildings", city.buildings.len());
     assert!(city.trees.len() > 500, "{} trees", city.trees.len());
     for kind in [SiteKind::Pickup, SiteKind::Dropoff] {

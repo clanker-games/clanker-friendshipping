@@ -22,7 +22,7 @@ use crate::palette::Family;
 use crate::street::LOT_MARK_ALPHA;
 
 /// The side of a cell, in world pixels: a street is one cell wide, an avenue two.
-pub const CELL: f32 = 64.0;
+pub const CELL: f32 = 80.0;
 
 /// The kind of the road's cells, the only kind a route goes along.
 pub const ROAD: &str = "road";

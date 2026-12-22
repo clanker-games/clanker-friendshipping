@@ -128,7 +128,7 @@ load_speed = 40.0         # pixels per second: slower than this in a yard, a tru
 [traffic]
 count = 40                # cars round the truck
 most = 160                # cars in the whole city: 40 each for four players, 20 each for eight
-reach = 24                # cells from the truck they live in; farther and out of view, they go
+reach = 22                # cells from the truck they live in; farther and out of view, they go
 cruise = 170.0            # pixels per second on a straight road
 accel = 110.0             # pixels per second squared, speeding up
 brake = 320.0             # pixels per second squared, braking

@@ -75,15 +75,15 @@ fn run(world: &mut World, steps: u32) -> Vec<Event> {
 #[test]
 fn a_car_keeps_to_the_right_hand_lane_of_a_street_and_an_avenue() {
     let mut world = grid();
-    // Rows and columns are 64 pixels: a street's lanes are 16 pixels either
+    // Rows and columns are 80 pixels: a street's lanes are 20 pixels either
     // side of its middle, an avenue's the middles of its two cells.
     let cases = [
-        ((2, 0), EAST, (10, 0), 'y', 48.0),
-        ((21, 0), WEST, (13, 0), 'y', 16.0),
+        ((2, 0), EAST, (10, 0), 'y', 0.75 * CELL),
+        ((21, 0), WEST, (13, 0), 'y', 0.25 * CELL),
         ((2, 6), EAST, (10, 6), 'y', 6.5 * CELL),
         ((21, 5), WEST, (13, 5), 'y', 5.5 * CELL),
-        ((6, 1), SOUTH, (6, 9), 'x', 6.0 * CELL + 16.0),
-        ((12, 10), NORTH, (12, 2), 'x', 12.0 * CELL + 48.0),
+        ((6, 1), SOUTH, (6, 9), 'x', 6.0 * CELL + 0.25 * CELL),
+        ((12, 10), NORTH, (12, 2), 'x', 12.0 * CELL + 0.75 * CELL),
     ];
     let ids: Vec<u32> = cases.iter().map(|&(from, dir, to, _, _)| add(&mut world, from, dir, to)).collect();
     for _ in 0..150 {
@@ -124,7 +124,7 @@ fn a_trip_turns_only_where_it_must_and_never_turns_back() {
 fn a_car_stops_short_of_the_truck_in_its_lane_and_goes_on_when_it_leaves() {
     let mut world = grid();
     // The truck parked in the eastbound lane of the top street.
-    world.players[0].truck = Truck::parked(vec2(8.5 * CELL, 48.0), 0.0);
+    world.players[0].truck = Truck::parked(vec2(8.5 * CELL, 0.75 * CELL), 0.0);
     let id = add(&mut world, (2, 0), EAST, (16, 0));
     let events = run(&mut world, 300);
     let stopped = car(&world, id);
@@ -142,7 +142,7 @@ fn a_car_stops_short_of_the_truck_in_its_lane_and_goes_on_when_it_leaves() {
 #[test]
 fn a_car_follows_the_car_ahead_and_stops_behind_it() {
     let mut world = grid();
-    world.players[0].truck = Truck::parked(vec2(10.5 * CELL, 48.0), 0.0);
+    world.players[0].truck = Truck::parked(vec2(10.5 * CELL, 0.75 * CELL), 0.0);
     let front = add(&mut world, (4, 0), EAST, (16, 0));
     let back = add(&mut world, (1, 0), EAST, (16, 0));
     let mut least = f32::MAX;
@@ -163,7 +163,7 @@ fn the_truck_bumps_off_a_car_and_never_ends_inside_one() {
     world.tuning.traffic.cruise = 0.0;
     let id = add(&mut world, (8, 0), EAST, (16, 0));
     let standing = car(&world, id).pos;
-    world.players[0].truck = Truck::parked(vec2(2.5 * CELL, 48.0), 0.0);
+    world.players[0].truck = Truck::parked(vec2(2.5 * CELL, 0.75 * CELL), 0.0);
     let mut events = Vec::new();
     for step in 1..=360 {
         world.step(&Input { up: true, ..Input::NONE }, &mut events);

@@ -7,7 +7,7 @@
 mod common;
 
 use engine::prelude::*;
-use friendshipping::city::{City, SiteId};
+use friendshipping::city::{CELL, City, SiteId};
 use friendshipping::goods::{self, GoodsKind, Load};
 use friendshipping::look::{Freight, Style};
 use friendshipping::palette::Family;
@@ -134,7 +134,7 @@ fn each_rig_drives_by_its_own_table() {
     let mut world = in_town(Vehicle::Semi);
     world.goods.docks[0].load = None;
     world.players[0].haul.cargo = Some(load(None));
-    world.players[0].truck = Truck::parked_as(Rig::Semi, vec2(5.0 * 64.0, 6.5 * 64.0), 0.0);
+    world.players[0].truck = Truck::parked_as(Rig::Semi, vec2(5.0 * CELL, 6.5 * CELL), 0.0);
     let up = Input { up: true, ..Input::NONE };
     for _ in 0..240 {
         step_with(&mut world, up);

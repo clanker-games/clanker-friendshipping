@@ -1,6 +1,6 @@
 # city.map, written by scripts/make_city.py --seed 1 --size 200.
 # Do not edit it by hand: change the script and run it again.
-# The game draws each cell 64 pixels a side (city::CELL); `cell 2 2` is
+# The game draws each cell 80 pixels a side (city::CELL); `cell 2 2` is
 # only how large `cargo sim assets` draws the map on its sheet.
 
 kind road

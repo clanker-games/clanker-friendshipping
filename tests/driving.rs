@@ -13,8 +13,8 @@ use friendshipping::truck::{HALF, MAX_SKIDS, Truck, TruckTuning};
 use friendshipping::{Event, Tuning, World};
 
 /// Where the truck starts on the open lot, and its one building's footprint.
-const START: Vec2 = vec2(1184.0, 800.0);
-const BUILDING: Rect = Rect::new(1494.0, 918.0, 148.0, 148.0);
+const START: Vec2 = vec2(1480.0, 1000.0);
+const BUILDING: Rect = Rect::new(1868.0, 1148.0, 184.0, 184.0);
 
 /// The truck's tuning these tests were written for.
 fn truck_tuning() -> TruckTuning {

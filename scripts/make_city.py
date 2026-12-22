@@ -8,7 +8,7 @@ parking lots, a few pairs of blocks joined into one, and 6 pickups (DF) and 6
 drop-offs (RF) spread as far apart as they go. The same seed writes the same
 file, so the file is never edited by hand: change this script and run it again.
 
-The game draws each cell 64 pixels a side (`city::CELL`). The file's `cell 2 2`
+The game draws each cell 80 pixels a side (`city::CELL`). The file's `cell 2 2`
 is only the size `cargo sim assets` draws the map on its sheet.
 """
 
@@ -46,7 +46,7 @@ KINDS = [
 ]
 
 # Blocks are 4 to 7 cells wide and 3 to 5 tall; every fifth road is an avenue,
-# two cells wide. A street is one cell, 64 pixels.
+# two cells wide. A street is one cell, 80 pixels.
 BLOCK_X = (4, 7)
 BLOCK_Y = (3, 5)
 AVENUE_EVERY = 5
@@ -256,7 +256,7 @@ def text(city, seed):
     lines = [
         f"# city.map, written by scripts/make_city.py --seed {seed} --size {city.size}.",
         "# Do not edit it by hand: change the script and run it again.",
-        "# The game draws each cell 64 pixels a side (city::CELL); `cell 2 2` is",
+        "# The game draws each cell 80 pixels a side (city::CELL); `cell 2 2` is",
         "# only how large `cargo sim assets` draws the map on its sheet.",
         "",
     ]

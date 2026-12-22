@@ -75,10 +75,10 @@ pub fn city(rows: &[String]) -> City {
     }
 }
 
-/// An open lot of 40 by 25 cells, 2560 by 1600 pixels as the lot of step 2
-/// was, all road, with one building of 3 by 3 cells at column 23, row 14, its
-/// footprint (1494, 918) to (1642, 1066), and the start at the middle of cell
-/// 18, 12: (1184, 800).
+/// An open lot of 40 by 25 cells, 3200 by 2000 pixels, like the lot of step 2
+/// all road, with one building of 3 by 3 cells at column 23, row 14, its
+/// footprint (1868, 1148) to (2052, 1332), and the start at the middle of cell
+/// 18, 12: (1480, 1000).
 pub fn open_lot() -> City {
     let rows: Vec<String> = (0..25)
         .map(|row| {

@@ -65,7 +65,7 @@ pub const LIFT: Vec2 = vec2(1.0, -1.7);
 
 /// How far the sidewalk reaches past a block's ground, and the curb past that
 /// in the top-down style.
-pub const SIDEWALK: f32 = 14.0;
+pub const SIDEWALK: f32 = 20.0;
 pub const CURB: f32 = 2.0;
 
 /// A truck is 60 by 22 pixels and a car 26 by 14, as in the mockups. Each is
