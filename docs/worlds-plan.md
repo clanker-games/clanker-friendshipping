@@ -62,7 +62,7 @@ After it, as pieces of their own, what docs/design.md has next and a kept world 
 
 ## Results
 
-Built 2026-12-22. Steps 1 to 6, in order; step 7 waits on the owner's word.
+Built 2026-12-22, steps 1 to 7 in order. `v0.3` was released that day for Windows, Linux, macOS and the browser, with the changes to the driving and the roads that docs/design.md has under "A player's feedback"; its page opens and `Play alone` drives. The times below are from before those changes.
 
 - **Alone it is the game it was.** Three runs of 3,344 to 5,707 steps, with a pickup, a delivery, bumps, the semi and all the keys, end with the same truck, loads, cars, camera, random numbers and events as before, and 24 pictures of two of them are the same pixel for pixel. Only `distance` differs, in its last digits: it is kept as an `f64` now, so a truck of years goes on counting.
 - **What a step costs**, 12 steps and 12 copies of the world, the most a window makes again in a frame of 16.7 ms, in 200 turns, release build, every truck on the auto-steer. Wasm is node's, the engine of Chrome.
