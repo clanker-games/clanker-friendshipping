@@ -385,6 +385,7 @@ impl World {
             .collect();
         let panel = Panel {
             tag: "garage",
+            left: false,
             title: &title,
             columns: if page == Page::Garage { &COLUMNS } else { &LOOK_COLUMNS },
             width: WIDTH,

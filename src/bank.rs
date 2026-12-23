@@ -175,6 +175,7 @@ impl World {
             .collect();
         let panel = Panel {
             tag: "bank",
+            left: false,
             title: &title,
             columns: &COLUMNS,
             width: WIDTH,

@@ -150,6 +150,7 @@ impl World {
         let texts: Vec<Vec<String>> = rows.iter().map(|row| self.row_texts(row, loaded)).collect();
         let panel = Panel {
             tag: "board",
+            left: false,
             title: &title,
             columns,
             width,

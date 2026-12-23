@@ -326,12 +326,12 @@ impl Looks {
 }
 
 impl World {
-    /// What the truck of player `at` wears, with `trying` in place of what it
-    /// wears of that kind.
+    /// What the truck of player `at` wears, with `trying`, if it is not theirs
+    /// yet, in place of what it wears of that kind.
     pub fn livery(&self, at: usize, look: &Look, trying: Option<Item>) -> Livery {
         let player = &self.players[at];
         let mut looks = player.looks;
-        if let Some(item) = trying {
+        if let Some(item) = trying.filter(|&item| !looks.owns(item)) {
             looks.put(item, true);
         }
         let dark = self.tuning.semi_colors.tire;

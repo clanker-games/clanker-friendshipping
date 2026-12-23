@@ -186,6 +186,36 @@ fn what_is_marked_shows_on_the_players_own_truck_on_their_own_screen_alone() {
     assert_eq!((world.players[0].looks, world.players[0].haul.money), (Looks::default(), 0));
     both(&mut world, NINE);
     assert!(!has(&world, 0), "off again as it closes");
+    // One that is theirs shows as it is worn.
+    world.players[0].haul.money = 1000;
+    world.seats[0].garage = Some(LIME);
+    both(&mut world, START);
+    assert!(world.players[0].looks.wears(LIME) && has(&world, 0));
+    both(&mut world, START);
+    assert!(!world.players[0].looks.wears(LIME) && !has(&world, 0), "taken off, with the mark still on it");
+    both(&mut world, START);
+    assert!(has(&world, 0));
+}
+
+#[test]
+fn a_design_stands_out_from_the_lumber_under_it() {
+    let mut world = on_the_road(0);
+    for palette in PaletteName::ALL {
+        world.players[0].palette = palette;
+        for trim in Trim::ALL {
+            let livery = worn(&mut world, &[Item::Trim(trim)]);
+            let look = world.look(0);
+            let draw = |livery: &Livery| {
+                let mut list = DrawList::new();
+                look.rig(&mut list, Rig::Semi, vec2(300.0, 300.0), 0.0, livery, Some((Freight::Lumber, Color::rgb(1, 2, 3))), 0);
+                list
+            };
+            let of = |list: &DrawList, color: Color| list.commands().iter().filter(|command| matches!(command.op, Op::Polygon { color: other, .. } if other == color)).count();
+            let bed = look.palette.terracotta.deep;
+            let plain = Livery { trim: None, ..livery };
+            assert_eq!(of(&draw(&livery), bed), of(&draw(&plain), bed), "{trim:?} in {palette:?} is lost on the bed");
+        }
+    }
 }
 
 #[test]

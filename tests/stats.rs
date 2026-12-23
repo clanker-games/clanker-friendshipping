@@ -7,6 +7,7 @@ use engine::prelude::*;
 use friendshipping::palette::PaletteName;
 use friendshipping::players::{MEMBERS, SEATS};
 use friendshipping::stats::{BotWork, MILE, Ranking, miles, short};
+use friendshipping::truck::{Rig, Truck};
 use friendshipping::{Event, Tuning, World};
 
 const ZERO: Input = Input { digit_0: true, ..Input::NONE };
@@ -157,6 +158,20 @@ fn one_screen_is_open_at_a_time_and_the_stats_take_no_key() {
     assert_eq!(world.seats[0].stats, Some(Ranking::Earned));
 }
 
+#[test]
+fn a_bots_bump_is_the_bots() {
+    let mut world = no_cars();
+    step(&mut world, &[Input::NONE; 2]);
+    // Out of the city's west edge at speed, with a bot at the wheel.
+    let row = world.players[1].truck.pos.y;
+    world.players[1].truck = Truck { velocity: vec2(-300.0, 0.0), ..Truck::parked_as(Rig::Truck, vec2(60.0, row), std::f32::consts::PI) };
+    for _ in 0..30 {
+        step(&mut world, &[Input::NONE]);
+    }
+    let player = &world.players[1];
+    assert!(player.bumps > 0 && player.bumps == player.by_bot.bumps, "{} and {:?}", player.bumps, player.by_bot);
+}
+
 /// Four members with counts of their own, the fourth never in.
 fn counted() -> World {
     let mut world = no_cars();
@@ -179,7 +194,7 @@ fn the_most_comes_first_and_a_tie_goes_by_member() {
     assert_eq!(world.stats_order(Ranking::Earned), [1, 2, 0], "what they spent still counts");
     // A bot's part past the total, as a changed save could have it, is no more
     // than all of it.
-    world.players[1].by_bot = BotWork { distance: 1e12, earned: 9000, deliveries: 9 };
+    world.players[1].by_bot = BotWork { distance: 1e12, earned: 9000, deliveries: 9, bumps: 0 };
     let player = &world.players[1];
     assert_eq!((player.own_earned(), player.own_loads(), player.own_distance()), (0, 0, 0.0));
 }
@@ -187,7 +202,7 @@ fn the_most_comes_first_and_a_tie_goes_by_member() {
 #[test]
 fn a_save_keeps_the_bots_part() {
     let mut world = counted();
-    world.players[1].by_bot = BotWork { distance: 12.5, earned: 40, deliveries: 2 };
+    world.players[1].by_bot = BotWork { distance: 12.5, earned: 40, deliveries: 2, bumps: 3 };
     let loaded = World::load(1, Tuning::default(), &world.save().expect("a save")).expect("it loads");
     assert_eq!(loaded.players[1].by_bot, world.players[1].by_bot);
     assert_eq!(loaded.seats[0].stats, None);
@@ -211,7 +226,7 @@ fn a_full_world_s_stats_fit_the_screen_and_mark_who_looks() {
         player.distance = 999_999.0 * MILE;
     }
     // The most a bot can have, beside nothing of their own.
-    world.players[3].by_bot = BotWork { distance: 0.0, earned: u32::MAX, deliveries: 0 };
+    world.players[3].by_bot = BotWork { distance: 0.0, earned: u32::MAX, ..BotWork::default() };
     for by in [Ranking::Earned, Ranking::Gave, Ranking::Miles] {
         for palette in PaletteName::ALL {
             world.players[0].palette = palette;
@@ -225,6 +240,15 @@ fn a_full_world_s_stats_fit_the_screen_and_mark_who_looks() {
             let panel = panel.expect("the panel");
             assert!(World::view_from(Vec2::ZERO).contains_rect(panel), "{panel:?}");
             assert!(!World::minimap_frame().overlaps(panel), "{panel:?}");
+            // The arrows still drive, so no truck at any speed is under it.
+            for rig in [Rig::Truck, Rig::Semi, Rig::Bobtail] {
+                // The view leads the truck, and lags behind where it wants to be.
+                let camera = &world.tuning.camera;
+                let lead = world.tuning.driving(rig).max_speed * (camera.look_ahead - 1.0 / camera.follow);
+                let half = Truck::parked_as(rig, Vec2::ZERO, 0.0).half().x;
+                let nearest = World::CANVAS_SIZE.0 as f32 / 2.0 - lead - half;
+                assert!(panel.right() < nearest, "{rig:?} may be at {nearest}, under {panel:?}");
+            }
             let covered = list.tagged("hud").find(|command| matches!(&command.op, Op::RoundRect { rect, .. } if rect.overlaps(panel)));
             assert_eq!(covered.map(|command| format!("{command:?}")), None);
             for id in 0..=MEMBERS as u32 {
@@ -249,7 +273,14 @@ fn a_full_world_s_stats_fit_the_screen_and_mark_who_looks() {
         let marked = (list.tagged("stats").filter(|command| matches!(command.op, Op::RoundRect { .. }))).filter_map(|command| command.tag);
         assert_eq!(marked.map(|tag| tag.id).collect::<Vec<u32>>(), [0, row]);
         let shown = texts(&list);
-        for text in ["MOST EARNED - 0 FOR THE BANK", "$200", "+700", "$400", "9.0"] {
+        for text in ["MOST EARNED - 0 FOR BANK", "+BOT", "$200", "+700", "$400"] {
+            assert!(shown.contains(&text.to_string()), "{text}: {shown:?}");
+        }
+    }
+    for (by, texts_of) in [(Ranking::Gave, ["MOST TO BANK - 0 FOR MILES", "GAVE", "$50"]), (Ranking::Miles, ["MOST MILES - 0 CLOSES", "LOADS", "9.0"])] {
+        world.seats[0].stats = Some(by);
+        let shown = texts(&drawn(&world, 0));
+        for text in texts_of {
             assert!(shown.contains(&text.to_string()), "{text}: {shown:?}");
         }
     }
@@ -287,5 +318,13 @@ fn the_keys_at_the_bottom_name_every_screen_and_fit() {
         }
         let keys = list.tagged("hud").any(|command| matches!(&command.op, Op::Text { text, .. } if text == "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE 0 STATS"));
         assert!(keys);
+        // The horn by its mark, which shows the key it is bound to, in a pill
+        // as wide as with the key.
+        let horn = list.tagged("hud").find_map(|command| match &command.op {
+            Op::Text { text, .. } if text.contains("{horn} HORN") => Some(text.clone()),
+            _ => None,
+        });
+        let glyphs = horn.expect("the horn").replace("{horn}", "H").replace("{a}", "Z").replace("{b}", "X").len();
+        assert!(pills.iter().any(|pill| pill.w == (glyphs + 2) as f32 * 16.0));
     }
 }

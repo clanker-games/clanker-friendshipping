@@ -638,6 +638,7 @@ impl World {
         let player = &mut self.players[at];
         if let Some(speed) = hit.filter(|&speed| speed >= tuning.bump_speed) {
             player.bumps += 1;
+            player.by_bot.bumps += u32::from(bot);
             events.push(Event::Bumped { member: at as u8 + 1, speed });
             let cue = if speed >= sound::CRASH_SPEED { Cue::Crash } else { Cue::Bump };
             events.push(cue.near(truck.pos));

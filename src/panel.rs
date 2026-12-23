@@ -17,6 +17,8 @@ pub struct Panel<'a> {
     /// What its commands are tagged: a row's `tag:its number`, from 1, and the
     /// rest `tag:0`.
     pub tag: &'static str,
+    /// Whether it is at the left of the bottom, and not in the middle.
+    pub left: bool,
     pub title: &'a str,
     /// The columns, in glyphs from the left, and their names. The first is
     /// past the rows' numbers.
@@ -33,7 +35,8 @@ impl Panel<'_> {
     pub fn frame(&self) -> Rect {
         let size = vec2(self.width as f32 * GLYPH + ROOM * 2.0, (self.rows.len() + 2) as f32 * ROW + ROOM * 2.0);
         let canvas = vec2(World::CANVAS_SIZE.0 as f32, World::CANVAS_SIZE.1 as f32);
-        Rect::new(((canvas.x - size.x) / 2.0).round(), canvas.y - HUD_MARGIN - size.y, size.x, size.y)
+        let x = if self.left { HUD_MARGIN } else { ((canvas.x - size.x) / 2.0).round() };
+        Rect::new(x, canvas.y - HUD_MARGIN - size.y, size.x, size.y)
     }
 
     /// The top of row `at`.

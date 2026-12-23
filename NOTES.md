@@ -18,7 +18,7 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
-- 0 shows the stats: who earned the most, and pressed again who gave the most to the bank, and who drove the furthest. What your bot does while you are away is counted apart.
+- 0 shows your stats. With friends it shows everyone: who earned the most, and pressed again who gave the most to the bank, and who drove the furthest. What your bot does while you are away is counted apart.
 - 6 turns the cab through the colors you bought too.
 - 7 opens the bank, alone too, and no longer pays by itself: pick a pickup and press Enter to pay in $500, or to buy its next level once the bank has the money.
 - F7 and F8 turn the sound down and up, F9 turns it off, and Esc has its volume too.

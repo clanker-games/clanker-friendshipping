@@ -20,12 +20,13 @@ use crate::players::Player;
 /// `tuning.toml`, which a shared world would keep.
 pub const MILE: f64 = 16_000.0;
 
-/// The columns, in glyphs from the left, and the panel's width: of a world of
-/// several, and of one alone.
-const COLUMNS: [(usize, &str); 6] = [(3, "WHO"), (12, " EARNED"), (20, "   +BOT"), (28, "   GAVE"), (36, " MILES"), (43, "LOADS")];
-const WIDTH: usize = 48;
-const ALONE: [(usize, &str); 5] = [(3, "WHO"), (12, " EARNED"), (20, " MILES"), (28, "LOADS"), (35, "BUMPS")];
-const ALONE_WIDTH: usize = 40;
+/// The width of the panel in a world of several, in glyphs. The arrows drive
+/// while it is open and a full world has sixteen rows, so it is at the left and
+/// narrow, clear of the truck in the middle.
+const WIDTH: usize = 27;
+/// One alone's columns, in glyphs from the left, and their panel's width.
+const ALONE: [(usize, &str); 5] = [(3, "WHO"), (12, " EARNED"), (20, "  MILES"), (28, "  LOADS"), (36, "  BUMPS")];
+const ALONE_WIDTH: usize = 43;
 
 /// What the stats are sorted by, in the order the key 0 goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,10 +46,20 @@ impl Ranking {
         }
     }
 
+    /// What is ranked, and what stands beside it.
+    fn columns(self) -> [(usize, &'static str); 3] {
+        let (most, beside) = match self {
+            Ranking::Earned => (" EARNED", "   +BOT"),
+            Ranking::Gave => ("   GAVE", " EARNED"),
+            Ranking::Miles => ("  MILES", "  LOADS"),
+        };
+        [(3, "WHO"), (12, most), (20, beside)]
+    }
+
     fn title(self) -> &'static str {
         match self {
-            Ranking::Earned => "MOST EARNED - 0 FOR THE BANK",
-            Ranking::Gave => "MOST GIVEN TO THE BANK - 0 FOR MILES",
+            Ranking::Earned => "MOST EARNED - 0 FOR BANK",
+            Ranking::Gave => "MOST TO BANK - 0 FOR MILES",
             Ranking::Miles => "MOST MILES - 0 CLOSES",
         }
     }
@@ -62,6 +73,7 @@ pub struct BotWork {
     pub distance: f64,
     pub earned: u32,
     pub deliveries: u32,
+    pub bumps: u32,
 }
 
 impl Player {
@@ -114,18 +126,19 @@ impl World {
         }
     }
 
-    /// The stats by `by`, with player `at`'s own row marked, over the bottom of
-    /// the screen. Their commands are tagged `stats`, as [`Panel`] says.
+    /// The stats by `by`, with player `at`'s own row marked, at the
+    /// left. Their commands are tagged `stats`, as [`Panel`] says.
     pub(crate) fn draw_stats(&self, by: Ranking, at: usize, look: &Look, d: &mut DrawList) {
         let who = |at: usize| format!("TRUCK {}", at + 1);
         let earned = |player: &Player| format!("{:>7}", format!("${}", short(player.own_earned())));
-        let driven = |player: &Player| format!("{:>6}", miles(player.own_distance()));
-        let loads = |player: &Player| format!("{:>5}", player.own_loads());
+        let driven = |player: &Player| format!("{:>7}", miles(player.own_distance()));
+        let loads = |player: &Player| format!("{:>7}", player.own_loads());
         if !self.is_shared() {
             let player = &self.players[at];
-            let row = vec![who(at), earned(player), driven(player), loads(player), format!("{:>5}", player.bumps)];
+            let row = vec![who(at), earned(player), driven(player), loads(player), format!("{:>7}", player.bumps)];
             let panel = Panel {
                 tag: "stats",
+                left: true,
                 title: "YOUR STATS - 0 CLOSES",
                 columns: &ALONE,
                 width: ALONE_WIDTH,
@@ -138,20 +151,19 @@ impl World {
         let rows: Vec<Vec<String>> = (order.iter())
             .map(|&at| {
                 let player = &self.players[at];
-                vec![
-                    who(at),
-                    earned(player),
-                    format!("{:>7}", format!("+{}", short(player.by_bot.earned))),
-                    format!("{:>7}", format!("${}", short(player.given))),
-                    driven(player),
-                    loads(player),
-                ]
+                let (most, beside) = match by {
+                    Ranking::Earned => (earned(player), format!("{:>7}", format!("+{}", short(player.by_bot.earned)))),
+                    Ranking::Gave => (format!("{:>7}", format!("${}", short(player.given))), earned(player)),
+                    Ranking::Miles => (driven(player), loads(player)),
+                };
+                vec![who(at), most, beside]
             })
             .collect();
         let panel = Panel {
             tag: "stats",
+            left: true,
             title: by.title(),
-            columns: &COLUMNS,
+            columns: &by.columns(),
             width: WIDTH,
             rows: &rows,
             mark: order.iter().position(|&other| other == at).unwrap_or(0),

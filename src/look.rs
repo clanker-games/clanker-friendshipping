@@ -643,6 +643,9 @@ impl Look<'_> {
             part(13.0, -6.0, 22.0, 12.0, 1.0, c.tire);
             self.freight(&mut part, freight, color);
             if let Some((trim, color)) = livery.trim {
+                // A terracotta cab's is the very color of the lumber's bed.
+                let lost = freight == Freight::Lumber && color == p.terracotta.deep;
+                let color = if lost { livery.tones.roof } else { color };
                 for Rect { x, y, w, h } in trim.on_semi(freight) {
                     part(x, y, w, h, 0.0, color);
                 }

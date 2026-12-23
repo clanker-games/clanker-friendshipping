@@ -1,6 +1,7 @@
 //! What a player sees: the city round their truck, in their palette, and the
 //! HUD over it.
 
+use engine::buttons::Names;
 use engine::prelude::*;
 
 use crate::city::{self, SiteKind, site_color};
@@ -191,8 +192,8 @@ impl World {
                 }
                 Standing::Truck(at) => {
                     let Player { truck, haul, .. } = &self.players[at];
-                    // What is marked in the garage shows on their own truck,
-                    // on their own screen.
+                    // What is marked in the garage and not theirs yet shows on
+                    // their own truck, on their own screen.
                     let trying = self.seats[eyes.seat].garage.filter(|_| at == me);
                     let livery = self.livery(at, look, trying);
                     let load = haul.cargo.map(|load| (goods::freight(&load), goods::load_color(look, &load)));
@@ -253,7 +254,6 @@ impl World {
         let player = &self.players[*me];
         let palette = look.palette;
         let (ink, paper) = (palette.ink, palette.ink_text);
-        let height = Self::CANVAS_SIZE.1 as f32;
         let title = match self.in_yard(*me) {
             Some(site) => self.yard_note(*me, site),
             None => {
@@ -284,7 +284,6 @@ impl World {
             label(d, at, &gain, HUD_SCALE, ink, paper, 12);
         }
         let on_map = route.as_ref().map(|(route, line)| (route.target, line.as_slice()));
-        let shared = self.is_shared();
         let round = Chart::round(&self.city, Self::minimap_frame(), player.truck.pos);
         self.city.draw_chart(d, look, &round, *view, player.truck.pos, on_map, false);
         self.draw_others(eyes, &round, d);
@@ -293,10 +292,19 @@ impl World {
             self.city.draw_chart(d, look, &whole, *view, player.truck.pos, on_map, true);
             self.draw_others(eyes, &whole, d);
         }
+        self.draw_bottom(eyes, d);
         if let Some(note) = self.built_note(*me) {
             let at = vec2((Self::CANVAS_SIZE.0 as f32 - label_width(&note, HUD_SCALE)) / 2.0, HUD_MARGIN + (label_height(HUD_SCALE) + 8.0) * 3.0);
             label(d, at, &note, HUD_SCALE, ink, paper, 32);
         }
+    }
+
+    /// The bottom of the HUD: the screen that is open, or the speed, the keys
+    /// and the bank.
+    fn draw_bottom(&self, eyes: &Eyes, d: &mut DrawList) {
+        let Eyes { at: me, seat, look, .. } = eyes;
+        let (ink, paper) = (look.palette.ink, look.palette.ink_text);
+        let shared = self.is_shared();
         if self.seats[*seat].board.is_some() {
             self.draw_board(*seat, *me, look, d);
             return;
@@ -316,11 +324,12 @@ impl World {
         if shared {
             self.draw_bank(eyes, d);
         }
-        let speed = format!("{:3.0}", player.truck.speed());
+        let speed = format!("{:3.0}", self.players[*me].truck.speed());
+        let height = Self::CANVAS_SIZE.1 as f32;
         let bottom = height - HUD_MARGIN - label_height(SPEED_SCALE);
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
         // In a world of several the label at the right leaves less room.
-        let driving = if shared { "Z BRAKE X AUTO H HORN" } else { "ARROWS Z BRAKE X AUTO H HORN" };
+        let driving = if shared { "{a} BRAKE {b} AUTO {horn} HORN" } else { "ARROWS {a} BRAKE {b} AUTO {horn} HORN" };
         let screens = "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE 0 STATS";
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),
@@ -413,7 +422,8 @@ fn label_height(scale: u32) -> f32 {
 }
 
 fn label_width(text: &str, scale: u32) -> f32 {
-    (text.len() as f32 + 2.0) * 8.0 * scale as f32
+    let glyphs = Names::begin(World::ACTIONS, Device::Keyboard).shown_len(text);
+    (glyphs as f32 + 2.0) * 8.0 * scale as f32
 }
 
 /// A HUD label, tagged `hud:id` for its pill and `hud:id+1` for its text.

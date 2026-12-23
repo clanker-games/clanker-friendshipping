@@ -13,9 +13,13 @@ use std::time::Instant;
 use engine::assets::Assets;
 use engine::prelude::*;
 use engine::{scaled_size, window_quarters};
+use friendshipping::garage::Item;
 use friendshipping::look::{Look, Style};
+use friendshipping::looks::{Paint, Stripe, Trim};
 use friendshipping::palette::PaletteName;
+use friendshipping::players::SEATS;
 use friendshipping::street::{self, BUILDINGS, PARKED_CARS, STREET_CARS, TREES, TRUCKS};
+use friendshipping::truck::{Rig, Truck};
 use friendshipping::{Tuning, World};
 
 /// How many times each frame is drawn; the time given is the middle one.
@@ -100,6 +104,26 @@ fn city_world(style: Style) -> World {
     world
 }
 
+/// The most trucks there can be in view: all eight players' loaded semis round
+/// the first one's, each with the looks that have the most shapes.
+fn dressed_frame() -> DrawList {
+    let mut world = city_world(Style::TopDown);
+    let inputs: Vec<Input> = (1..=SEATS as u8).map(|member| Input::NONE.as_member(member)).collect();
+    world.step_players(&inputs, &mut Vec::new());
+    let middle = world.players[0].truck.pos;
+    for (at, player) in world.players[..SEATS].iter_mut().enumerate() {
+        player.haul.cargo = world.goods.docks[at % world.goods.docks.len()].load;
+        player.looks.put(Item::Paint(Paint::Gold), true);
+        player.looks.put(Item::Stripe(Stripe::Checker), true);
+        player.looks.put(Item::Trim(Trim::Dashes), true);
+        let place = vec2((at % 4) as f32 * 150.0, (at / 4) as f32 * 60.0);
+        player.truck = Truck::parked_as(Rig::Semi, middle + place, 0.3 * at as f32);
+    }
+    let mut list = DrawList::new();
+    world.draw(&mut list);
+    list
+}
+
 /// Every frame measured: its name and its list.
 fn frames() -> Vec<(String, DrawList)> {
     let mut frames = Vec::new();
@@ -110,6 +134,7 @@ fn frames() -> Vec<(String, DrawList)> {
             frames.push((name, street_frame(style, load)));
         }
     }
+    frames.push(("eight dressed semis".to_string(), dressed_frame()));
     frames
 }
 
