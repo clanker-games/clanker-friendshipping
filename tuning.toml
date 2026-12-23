@@ -131,7 +131,8 @@ follow_gap = 16.0         # pixels it keeps between its nose and a car it follow
 # any drop-off or B for one only. A truck stopped in a pickup's yard with its
 # trailer empty takes the load; stopped in a drop-off's yard that takes it, it
 # delivers it and is paid base x cells of road x pay_a or pay_b x (1 + rarity)
-# x (1 + neglect), the last for the time the load waited at its pickup.
+# x semi_pay for a semi x (1 + neglect), the last for the time the load waited
+# at its pickup.
 [loads]
 restock = 20.0            # seconds before a pickup has a new load after its last is taken
 b_chance = 0.35           # the share of loads that are type B
@@ -139,11 +140,21 @@ rarity = 0.15             # the rarity roll is from 0 up to this
 base = 1.0                # currency for each cell of road from pickup to drop-off
 pay_a = 1.0               # type A's pay, any drop-off
 pay_b = 1.6               # type B's pay, one drop-off
+semi_pay = 1.25           # times the pay for a load a semi delivers
 neglect_after = 60.0      # seconds a load waits at its pickup before its pay starts to rise...
 neglect = 0.1             # ...by this share a minute...
 neglect_max = 1.0         # ...up to this: 1 is twice the pay
 pace = 220.0              # pixels per second along the road the delivery board reckons its times by
 load_speed = 40.0         # pixels per second: slower than this in a yard, a truck loads or unloads
+
+# The garage, which the key 9 opens: what the semi costs, and each level of a
+# part, the first first. A part fits whatever the player drives.
+[garage]
+semi = 2500
+engine = [500, 1200, 2500]  # top speed and pull, and the auto-steer's cruise
+tires = [500, 1200, 2500]   # grip, how long a turn holds before a drift, and the auto-steer's corners
+brakes = [500, 1200, 2500]  # the brake and the handbrake
+better = 0.05               # the share a level adds, so 15% at the third
 
 # The city's cars. They drive round the truck, on the right-hand side of the
 # road, each to a road cell picked at random and then on to the next; they

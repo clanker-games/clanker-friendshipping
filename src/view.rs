@@ -234,15 +234,16 @@ impl World {
     }
 
     /// Where the map of the whole city is while it is open: at the left, so the
-    /// truck is seen beside it, and smaller over the delivery board, `board`.
-    pub fn map_frame(board: bool) -> Rect {
-        let side = if board { WHOLE_OVER_BOARD } else { WHOLE } + MINIMAP_ROOM * 2.0;
+    /// truck is seen beside it, and smaller over the delivery board or the
+    /// garage, `menu`.
+    pub fn map_frame(menu: bool) -> Rect {
+        let side = if menu { WHOLE_OVER_BOARD } else { WHOLE } + MINIMAP_ROOM * 2.0;
         Rect::new(HUD_MARGIN, HUD_MARGIN, side, side)
     }
 
     /// The HUD: where the game is and the GPS at the top, the minimap at the
     /// top right, the speed and the keys at the bottom, or the delivery board
-    /// in their place while it is open.
+    /// or the garage in their place while it is open.
     fn draw_hud(&self, eyes: &Eyes, d: &mut DrawList) {
         let Eyes { at: me, seat, view, look, route } = eyes;
         let player = &self.players[*me];
@@ -284,12 +285,16 @@ impl World {
         self.city.draw_chart(d, look, &round, *view, player.truck.pos, on_map, false);
         self.draw_others(eyes, &round, d);
         if self.seats[*seat].map {
-            let whole = Chart::whole(&self.city, Self::map_frame(self.seats[*seat].board.is_some()));
+            let whole = Chart::whole(&self.city, Self::map_frame(self.seats[*seat].in_menu()));
             self.city.draw_chart(d, look, &whole, *view, player.truck.pos, on_map, true);
             self.draw_others(eyes, &whole, d);
         }
         if self.seats[*seat].board.is_some() {
             self.draw_board(*seat, *me, look, d);
+            return;
+        }
+        if let Some(marked) = self.seats[*seat].garage {
+            self.draw_garage(marked, *me, look, d);
             return;
         }
         if shared {
@@ -300,9 +305,9 @@ impl World {
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
         // The bank is for a world with more than one in it.
         let keys = if shared {
-            "Z BRAKE X AUTO ENTER LOADS 1-4 COLOR 5 TRUCK 6 CAB 7 BANK 8 MAP"
+            "Z BRAKE X AUTO ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE"
         } else {
-            "ARROWS Z BRAKE X AUTO ENTER LOADS 1-4 COLOR 5 TRUCK 6 CAB 8 MAP"
+            "ARROWS Z BRAKE X AUTO ENTER LOADS 1-6 LOOKS 8 MAP 9 GARAGE"
         };
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),
@@ -324,7 +329,7 @@ impl World {
             label(d, at, "EMPTY - LOAD AT A DF", HUD_SCALE, palette.ink, palette.ink_text, 8);
             return;
         };
-        let pays = (player.target).and_then(|target| goods::pay(&self.city, &load, target, &self.tuning.loads));
+        let pays = (player.target).and_then(|target| goods::pay(&self.city, &load, target, player.truck.rig.vehicle(), &self.tuning.loads));
         let text = match pays {
             Some(pay) => format!("LOAD {} - ${pay}", load.label()),
             None => format!("LOAD {}", load.label()),

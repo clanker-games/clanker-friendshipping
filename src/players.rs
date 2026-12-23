@@ -18,10 +18,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::city::{CELL, SiteId, SiteKind};
 use crate::driver::Driver;
+use crate::garage::{Garage, Item};
 use crate::goods::{Haul, Paid};
 use crate::palette::{Family, PaletteName};
 use crate::traffic::Watch;
-use crate::truck::{Rig, Skids, Truck};
+use crate::truck::{Rig, Skids, Truck, Vehicle};
 use crate::{Tuning, World};
 
 /// The seats, and the most members of a world: twice them.
@@ -56,6 +57,8 @@ pub struct Player {
     pub palette: PaletteName,
     /// The load on the truck, and the money.
     pub haul: Haul,
+    /// The vehicles and parts they bought.
+    pub garage: Garage,
     /// What they paid into the bank.
     pub given: u32,
     /// The site the GPS shows the way to, if any, picked on the delivery board.
@@ -84,6 +87,9 @@ pub struct KeptPlayer {
     cab: Family,
     palette: PaletteName,
     haul: Haul,
+    /// Saves of v0.3 have none.
+    #[serde(default = "Garage::before")]
+    garage: Garage,
     given: u32,
     target: Option<SiteId>,
     distance: f64,
@@ -100,6 +106,10 @@ impl Player {
             cab: (0..at % Family::ALL.len()).fold(tuning.cab, |cab, _| cab.next()),
             palette: tuning.palette,
             haul: Haul::default(),
+            garage: Garage {
+                semi: tuning.vehicle == Vehicle::Semi,
+                ..Garage::default()
+            },
             given: 0,
             target,
             distance: 0.0,
@@ -119,6 +129,7 @@ impl Player {
             cab: self.cab,
             palette: self.palette,
             haul: self.haul,
+            garage: self.garage,
             given: self.given,
             target: self.target,
             distance: self.distance,
@@ -126,13 +137,16 @@ impl Player {
         }
     }
 
-    /// Takes what a save kept.
+    /// Takes what a save kept. Who was never in had nothing.
     pub fn take(&mut self, kept: KeptPlayer) {
         self.seen = kept.seen;
         self.truck = kept.truck;
         self.cab = kept.cab;
         self.palette = kept.palette;
         self.haul = kept.haul;
+        if kept.seen {
+            self.garage = kept.garage;
+        }
         self.given = kept.given;
         self.target = kept.target;
         self.distance = kept.distance;
@@ -151,6 +165,9 @@ pub struct Seat {
     pub prev_input: Input,
     /// The site marked on the delivery board, while it is open.
     pub board: Option<SiteId>,
+    /// The row marked in the garage, while it is open. The board is not open
+    /// then.
+    pub garage: Option<Item>,
     /// Whether the map of the whole city is open: `8` opens and closes it.
     pub map: bool,
 }
@@ -159,6 +176,12 @@ impl Seat {
     /// The place in [`World::players`] of the member in it.
     pub fn player(&self) -> Option<usize> {
         usize::from(self.member).checked_sub(1)
+    }
+
+    /// Whether the board or the garage is open, which have Up, Down, `start`
+    /// and the digits then.
+    pub fn in_menu(&self) -> bool {
+        self.board.is_some() || self.garage.is_some()
     }
 }
 
@@ -239,6 +262,7 @@ impl World {
             camera: Vec2::ZERO,
             prev_input: input,
             board: None,
+            garage: None,
             map: false,
         };
         self.seats[seat].camera = self.camera_target(at);

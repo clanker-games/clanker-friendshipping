@@ -11,7 +11,8 @@
 //! `a` is the handbrake, `b` turns the auto-steer on and off, `start` opens
 //! the delivery board, where the GPS's target is picked, the digit keys 1 to 4 pick the palette, 5 changes the
 //! vehicle, the small truck or the semi, 6 the cab's color, 7 pays into the
-//! bank, and 8 opens the map of the whole city.
+//! bank, 8 opens the map of the whole city, and 9 the
+//! garage.
 //!
 //! Up to eight play one world at once, of sixteen friends it may have, in a
 //! rollback match: `docs/worlds-plan.md`.
@@ -31,6 +32,8 @@
 //!   presses.
 //! - [`goods`]: the loads the pickups make, loading, unloading and the pay.
 //! - [`board`]: the delivery board, the loads or drop-offs to drive to next.
+//! - [`garage`]: the vehicles and parts a player buys, and what they do.
+//! - [`panel`]: how the board and the garage are drawn.
 //! - [`traffic`]: the cars that drive round the city, in their lanes.
 //! - [`players`]: who plays, by member and by seat, and the bots of those who
 //!   are away.
@@ -41,10 +44,12 @@ pub mod board;
 pub mod city;
 pub mod collide;
 pub mod driver;
+pub mod garage;
 pub mod goods;
 pub mod look;
 pub mod minimap;
 pub mod palette;
+pub mod panel;
 pub mod players;
 pub mod route;
 pub mod street;
@@ -59,6 +64,7 @@ use serde::{Deserialize, Serialize};
 
 use city::{CELL, City, SiteId, SiteKind};
 use driver::DriverTuning;
+use garage::{GarageTuning, Item, Part};
 use goods::{Goods, GoodsKind, Handled, Load, LoadTuning, Paid};
 use look::{SemiColors, Style};
 use palette::{Family, PaletteName, Palettes};
@@ -105,6 +111,7 @@ pub struct Tuning {
     pub semi_colors: SemiColors,
     pub driver: DriverTuning,
     pub loads: LoadTuning,
+    pub garage: GarageTuning,
     pub traffic: TrafficTuning,
     pub world: WorldTuning,
     pub camera: CameraTuning,
@@ -123,7 +130,7 @@ pub struct CameraTuning {
 }
 
 impl Tuning {
-    /// How `rig` drives.
+    /// How `rig` drives new; [`World::driving`] is with what its player bought.
     pub fn driving(&self, rig: Rig) -> &TruckTuning {
         match rig {
             Rig::Truck => &self.truck,
@@ -171,6 +178,8 @@ pub enum Event {
     PickedUp { member: u8, site: SiteId, load: u32, kind: GoodsKind, to: Option<SiteId> },
     /// The truck delivered a load at a drop-off and was paid.
     Delivered { member: u8, site: SiteId, load: u32, pay: u32, money: u32 },
+    /// The player bought this for `price`, and has `money` left.
+    Bought { member: u8, item: Item, price: u32, money: u32 },
     /// The player paid into the bank, which now has this much.
     Gave { member: u8, money: u32, bank: u32 },
 }
@@ -291,34 +300,35 @@ impl World {
 
     /// How far the auto-steer looks ahead for cars: as far as it takes to
     /// stop from its cruise, and a cell more.
-    fn look_ahead(&self, truck: &Truck) -> f32 {
-        let tuning = &self.tuning;
-        let brake = tuning.driving(truck.rig).brake;
-        tuning.driver.cruise.powi(2) / (2.0 * brake * tuning.driver.braking) + city::CELL
+    fn look_ahead(&self, at: usize) -> f32 {
+        let (driver, brake) = (self.driver(at), self.driving(at).brake);
+        driver.cruise.powi(2) / (2.0 * brake * driver.braking) + city::CELL
     }
 
-    /// How far ahead of `truck`'s nose `line`, and the way straight ahead of
+    /// How far ahead of the nose of player `at`'s truck `line`, and the way straight ahead of
     /// it, are clear of cars, and the car there: straight ahead for as far as
     /// it takes to stop, for when it turns round off the line.
-    pub fn clear_ahead(&self, truck: &Truck, line: &[Vec2]) -> (f32, Option<u32>) {
+    pub fn clear_ahead(&self, at: usize, line: &[Vec2]) -> (f32, Option<u32>) {
+        let truck = &self.players[at].truck;
         let (front, width) = (truck.half().x, truck.half().y + 2.0);
-        let on_line = self.traffic.clear_along(line, truck.pos, front, width, self.look_ahead(truck));
+        let on_line = self.traffic.clear_along(line, truck.pos, front, width, self.look_ahead(at));
         let speed = truck.along().max(0.0);
-        let brake = self.tuning.driving(truck.rig).brake;
+        let brake = self.driving(at).brake;
         let stop = speed * speed / (2.0 * brake * self.tuning.driver.braking) + self.tuning.driver.follow_gap + 16.0;
         let ray = [truck.pos, truck.pos + truck.forward() * (front + stop)];
         let straight = self.traffic.clear_along(&ray, truck.pos, front, width, stop);
         if straight.0 < on_line.0 { straight } else { on_line }
     }
 
-    /// Points of the way `truck` will go next, ahead of its nose: along the
+    /// Points of the way the truck of player `at` will go next, ahead of its nose: along the
     /// auto-steer's `line` while it drives, and a second of the truck's
     /// velocity. Cars on it drive on out of it.
-    pub fn truck_way(&self, truck: &Truck, line: Option<&[Vec2]>) -> Vec<Vec2> {
+    pub fn truck_way(&self, at: usize, line: Option<&[Vec2]>) -> Vec<Vec2> {
+        let truck = &self.players[at].truck;
         let mut way = match line {
             Some(line) => {
                 let done = traffic::along_path(line, truck.pos);
-                traffic::points_along(line, done + truck.half().x, self.look_ahead(truck))
+                traffic::points_along(line, done + truck.half().x, self.look_ahead(at))
             }
             None => Vec::new(),
         };
@@ -351,7 +361,7 @@ impl World {
         let share = if bot { self.tuning.world.bot_pay } else { 1.0 };
         let member = at as u8 + 1;
         let player = &mut self.players[at];
-        let handled = self.goods.handle(&self.city, site, player.truck.speed(), &mut player.haul, share, &self.tuning.loads);
+        let handled = self.goods.handle(&self.city, site, &player.truck, &mut player.haul, share, &self.tuning.loads);
         let next = match handled {
             None => return,
             Some(Handled::PickedUp(load)) => {
@@ -455,13 +465,18 @@ impl World {
     fn press(&mut self, seat: usize, at: usize, input: &Input, events: &mut Vec<Event>) {
         let member = at as u8 + 1;
         let pressed = input.newly_pressed(&self.seats[seat].prev_input);
-        // While the board is open its rows have the digits, and Up and Down.
-        let was_open = self.seats[seat].board.is_some();
-        self.press_board(seat, at, &pressed, events);
-        let board = was_open || self.seats[seat].board.is_some();
-        if !was_open {
-            self.press_looks(at, &pressed, events);
+        // While the board or the garage is open its rows have the digits, and
+        // Up and Down.
+        let was_open = self.seats[seat].in_menu();
+        if self.seats[seat].garage.is_some() || pressed.digit(9) {
+            self.press_garage(seat, at, &pressed, events);
+        } else {
+            self.press_board(seat, at, &pressed, events);
         }
+        if !was_open {
+            self.press_looks(seat, at, &pressed, events);
+        }
+        let menu = was_open || self.seats[seat].in_menu();
         if pressed.digit(7) && self.is_shared() {
             let player = &mut self.players[at];
             let money = player.haul.money.min(self.tuning.world.gift);
@@ -476,7 +491,7 @@ impl World {
             self.seats[seat].map = !self.seats[seat].map;
         }
         let player = &mut self.players[at];
-        let takes_wheel = (!board && (pressed.up || pressed.down)) || pressed.left || pressed.right || pressed.a;
+        let takes_wheel = (!menu && (pressed.up || pressed.down)) || pressed.left || pressed.right || pressed.a;
         if pressed.b || (player.autosteer.is_some() && takes_wheel) {
             player.autosteer = if player.autosteer.is_some() { None } else { Some(Default::default()) };
             events.push(Event::AutoSteer {
@@ -487,8 +502,9 @@ impl World {
     }
 
     /// The digit keys of player `at` that change how their game looks: the
-    /// palette, the vehicle and the cab.
-    fn press_looks(&mut self, at: usize, pressed: &Input, events: &mut Vec<Event>) {
+    /// palette, the vehicle and the cab. The key 5 of one with no semi opens
+    /// the garage at it.
+    fn press_looks(&mut self, seat: usize, at: usize, pressed: &Input, events: &mut Vec<Event>) {
         let member = at as u8 + 1;
         for (digit, palette) in (1..).zip(PaletteName::ALL) {
             if pressed.digit(digit) && palette != self.players[at].palette {
@@ -498,7 +514,9 @@ impl World {
         }
         if pressed.digit(5) {
             let vehicle = self.players[at].truck.rig.vehicle().other();
-            if self.switch_vehicle(at, vehicle) {
+            if !self.players[at].garage.owns(vehicle) {
+                self.open_garage(seat, Item::Vehicle(vehicle));
+            } else if self.switch_vehicle(at, vehicle) {
                 events.push(Event::VehicleChanged { member, vehicle });
             }
         }
@@ -510,9 +528,9 @@ impl World {
     }
 
     /// What player `at` drives by, of the `input` of their seat: while the
-    /// board is open Up and Down move its mark and not the truck.
+    /// board or the garage is open Up and Down move its mark and not the truck.
     fn wheel(&self, at: usize, input: Input) -> Input {
-        let open = self.seat_of(at).is_some_and(|seat| self.seats[seat].board.is_some());
+        let open = self.seat_of(at).is_some_and(|seat| self.seats[seat].in_menu());
         Input {
             up: input.up && !open,
             down: input.down && !open,
@@ -524,14 +542,14 @@ impl World {
     /// wheel, by the auto-steer along `line`.
     fn drive(&mut self, at: usize, input: &Input, line: Option<&[Vec2]>, events: &mut Vec<Event>) {
         let mut truck = self.players[at].truck;
-        let tuning = self.tuning.driving(truck.rig);
+        let tuning = &self.driving(at);
         let mut waits_for = None;
         let mut autosteer = self.players[at].autosteer;
         let drove = match &mut autosteer {
             Some(driver) => {
-                let (clear, car) = line.map_or((f32::INFINITY, None), |line| self.clear_ahead(&truck, line));
+                let (clear, car) = line.map_or((f32::INFINITY, None), |line| self.clear_ahead(at, line));
                 waits_for = car;
-                driver.input(&truck, line, clear, &self.tuning.driver, tuning)
+                driver.input(&truck, line, clear, &self.driver(at), tuning)
             }
             None => *input,
         };
@@ -625,7 +643,7 @@ impl Game for World {
                 Rolling {
                     body: truck.body(),
                     velocity: truck.velocity,
-                    way: self.truck_way(truck, line.as_deref()),
+                    way: self.truck_way(at, line.as_deref()),
                     waits_for: *waits_for,
                 }
             })
@@ -686,13 +704,15 @@ impl Game for World {
                 self.players[at].cab = self.tuning.cab;
             }
             if self.tuning.vehicle != was.vehicle {
-                self.switch_vehicle(at, self.tuning.vehicle);
+                let vehicle = self.tuning.vehicle;
+                self.players[at].garage.semi |= vehicle == Vehicle::Semi;
+                self.switch_vehicle(at, vehicle);
             }
         }
     }
 
     fn saves(event: &Event) -> bool {
-        matches!(event, Event::Delivered { .. })
+        matches!(event, Event::Delivered { .. } | Event::Bought { .. })
     }
 
     /// Everything but the cars and who is in which seat.
@@ -764,8 +784,8 @@ impl Game for World {
     }
 
     /// Of anyone who is in: top speed, a slide, a bump, a pickup's yard, a
-    /// drop-off's, the GPS's target's, the first load taken and the first
-    /// delivered. Of a bot, its first delivery.
+    /// drop-off's, the GPS's target's, the first load taken, the first
+    /// delivered, and the first part bought. Of a bot, its first delivery.
     fn goals(&self, goals: &mut Goals) {
         for at in self.here() {
             let player = &self.players[at];
@@ -774,7 +794,7 @@ impl Game for World {
                 continue;
             }
             let truck = &player.truck;
-            let tuning = self.tuning.driving(truck.rig);
+            let tuning = self.driving(at);
             goals.reach("top_speed", truck.speed() > tuning.max_speed * 0.95);
             goals.reach("slide", truck.slide() > tuning.skid_speed);
             goals.reach("spin", truck.spin != 0.0);
@@ -786,6 +806,7 @@ impl Game for World {
             goals.reach("target_yard", site.is_some() && site == player.target);
             goals.reach("first_pickup", player.haul.pickups > 0);
             goals.reach("first_delivery", player.haul.deliveries > 0);
+            goals.reach("first_part", player.garage.engine + player.garage.tires + player.garage.brakes > 0);
         }
     }
 }
@@ -806,7 +827,7 @@ impl World {
         if !(-PI..=PI).contains(&truck.heading) {
             return Err(format!("the truck of member {member} faces {} radians, outside -pi to pi", truck.heading));
         }
-        if !(truck.spin.abs() <= TAU && truck.turning.abs() <= self.tuning.driving(truck.rig).spin_after + DT) {
+        if !(truck.spin.abs() <= TAU && truck.turning.abs() <= self.driving(at).spin_after + DT) {
             return Err(format!(
                 "the truck of member {member} has {} radians to spin after {} seconds of turning",
                 truck.spin, truck.turning
@@ -819,13 +840,20 @@ impl World {
                 truck.pos.x, truck.pos.y, truck.heading
             ));
         }
-        let most = self.tuning.driving(truck.rig).max_speed;
+        let most = self.driving(at).max_speed;
         if truck.speed() > most * 1.001 {
             return Err(format!("the truck of member {member} goes {} pixels a second, past the most, {most}", truck.speed()));
         }
         let rig = Rig::of(truck.rig.vehicle(), player.haul.cargo.is_some());
         if truck.rig != rig {
             return Err(format!("the truck of member {member} is a {:?} where its load makes it a {rig:?}", truck.rig));
+        }
+        if !player.garage.owns(truck.rig.vehicle()) {
+            return Err(format!("member {member} drives a {:?} that is not theirs", truck.rig));
+        }
+        let levels = [Part::Engine, Part::Tires, Part::Brakes].map(|part| player.garage.level(part));
+        if levels.iter().any(|&level| usize::from(level) > garage::LEVELS) {
+            return Err(format!("the parts of member {member} are of levels {levels:?}, past the most, {}", garage::LEVELS));
         }
         if let Some(target) = player.target
             && self.city.site(target).is_none()

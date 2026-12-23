@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::city::{City, SiteId, SiteKind};
 use crate::look::{Freight, Look, grow, shift};
 use crate::palette::Family;
+use crate::truck::{Truck, Vehicle};
 
 /// How the goods come and pay, the `[loads]` table of `tuning.toml`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +35,8 @@ pub struct LoadTuning {
     /// The pay of each type, `m_type`.
     pub pay_a: f32,
     pub pay_b: f32,
+    /// How many times the pay a semi is paid for a load.
+    pub semi_pay: f32,
     /// The neglect bonus, `n`: a load that has waited `neglect_after` seconds
     /// at its pickup gains this much a minute, up to `neglect_max`.
     pub neglect_after: f32,
@@ -217,8 +220,8 @@ impl Goods {
 
     /// Loads or unloads a truck that is in the yard of `site` and slow enough,
     /// `haul` its player's. A delivery pays `share` of the full pay.
-    pub fn handle(&mut self, city: &City, site: SiteId, speed: f32, haul: &mut Haul, share: f32, tuning: &LoadTuning) -> Option<Handled> {
-        if speed >= tuning.load_speed {
+    pub fn handle(&mut self, city: &City, site: SiteId, truck: &Truck, haul: &mut Haul, share: f32, tuning: &LoadTuning) -> Option<Handled> {
+        if truck.speed() >= tuning.load_speed {
             return None;
         }
         match (site.kind, haul.cargo) {
@@ -231,7 +234,7 @@ impl Goods {
                 Some(Handled::PickedUp(load))
             }
             (SiteKind::Dropoff, Some(load)) => {
-                let pay = (pay(city, &load, site, tuning)? as f32 * share).round() as u32;
+                let pay = (pay(city, &load, site, truck.rig.vehicle(), tuning)? as f32 * share).round() as u32;
                 haul.cargo = None;
                 haul.money = haul.money.saturating_add(pay);
                 haul.earned = haul.earned.saturating_add(pay);
@@ -304,8 +307,9 @@ impl Goods {
 }
 
 /// What a load pays at the drop-off `at`, or `None` if `at` does not take it
-/// or no road joins the two: `base × L × m_type × (1 + r) × (1 + n)`, rounded.
-pub fn pay(city: &City, load: &Load, at: SiteId, tuning: &LoadTuning) -> Option<u32> {
+/// or no road joins the two: `base × L × m_type × m_vehicle × (1 + r) × (1 + n)`,
+/// rounded, for one who drives `vehicle`.
+pub fn pay(city: &City, load: &Load, at: SiteId, vehicle: Vehicle, tuning: &LoadTuning) -> Option<u32> {
     if !load.goes_to(at) {
         return None;
     }
@@ -314,7 +318,11 @@ pub fn pay(city: &City, load: &Load, at: SiteId, tuning: &LoadTuning) -> Option<
         GoodsKind::A => tuning.pay_a,
         GoodsKind::B => tuning.pay_b,
     };
-    let pay = tuning.base * cells as f32 * kind * (1.0 + load.rarity) * (1.0 + neglect(load, tuning));
+    let hauled = match vehicle {
+        Vehicle::Truck => 1.0,
+        Vehicle::Semi => tuning.semi_pay,
+    };
+    let pay = tuning.base * cells as f32 * kind * hauled * (1.0 + load.rarity) * (1.0 + neglect(load, tuning));
     Some(pay.round().max(0.0) as u32)
 }
 

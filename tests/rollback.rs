@@ -24,7 +24,7 @@ const WINDOW: u32 = 12;
 const MEMBERS: [u8; SEATS] = [16, 3, 9, 1, 12, 7, 5, 14];
 
 /// What seat `seat` holds at frame `frame`: half of them drive about by hand,
-/// each turning at a time of its own, and half take the auto-steer to a site
+/// each turning at a time of its own and buying in the garage, and half take the auto-steer to a site
 /// they pick.
 fn held(seat: u32, frame: u64) -> Input {
     let own = u64::from(seat);
@@ -44,6 +44,9 @@ fn held(seat: u32, frame: u64) -> Input {
         right: leg == 2,
         a: frame % 90 < 12,
         digit_5: frame % 131 == own,
+        // Opens the garage, buys what is marked, and closes it.
+        digit_9: frame % 211 == own || frame % 211 == own + 9,
+        start: frame % 211 == own + 5,
         ..Input::NONE
     }
 }
@@ -111,7 +114,10 @@ fn sim(settled: &[Vec<Input>], tuning: &Tuning) -> World {
 /// A client a seat plays `end` frames over a link whose packets take 2 to 6
 /// ticks and a tenth of which are lost.
 fn played(end: u64) -> Vec<Client> {
-    let tuning = Tuning::default();
+    // No one has money yet, so the garage is free.
+    let mut tuning = Tuning::default();
+    tuning.garage.semi = 0;
+    tuning.garage.engine = [0; 3];
     let hub = PacketHub::new(SEATS as u32, 11, (2, 6), 100);
     let mut clients: Vec<Client> = (0..SEATS as u32).map(|seat| Client::new(&hub, seat, &tuning)).collect();
     for _ in 0..end * 4 {
@@ -150,6 +156,9 @@ fn eight_members_who_guess_each_other_wrong_end_in_the_world_sim_gives() {
         assert_eq!(world.seats[seat].member, member);
         let player = &world.players[usize::from(member) - 1];
         assert!(player.distance > 200.0, "member {member} drove {}", player.distance);
+        if seat % 2 == 1 {
+            assert!(player.garage.semi && player.garage.engine > 0, "member {member} has {:?}", player.garage);
+        }
     }
     assert_eq!(world.here().len(), SEATS);
 }

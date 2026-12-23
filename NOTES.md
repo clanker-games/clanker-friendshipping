@@ -14,6 +14,8 @@ v0.3, dated today, and commits nothing. -->
 - A load that waits pays more: after a minute at its pickup its pay starts to rise, up to twice as much.
 - A new city, more than twice the size: a downtown of tall buildings round a central park, quiet suburbs of houses, lawns and driveways, and industry on the edges with warehouses and stacks of containers. Wide avenues join them.
 - Most deliveries are longer and pay more: most pickups are in industry, and every drop-off is in the suburbs. Your money and your load come with you, and a truck that is off the road is parked near the middle of the new city.
+- A garage, on the key 9: buy the semi, and three levels each of engine, tires and brakes, which fit whatever you drive. The auto-steer and your bot drive with them too.
+- The semi is $2500 now, and earns 25% more for every load. If you have played before, you keep it.
 
 ## Interface
 

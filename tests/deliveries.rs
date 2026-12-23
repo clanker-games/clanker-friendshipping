@@ -12,7 +12,7 @@ use engine::prelude::*;
 use friendshipping::city::{CELL, City, SiteId, SiteKind, Use};
 use friendshipping::goods::{self, GoodsKind, Load};
 use friendshipping::players::{KeptPlayer, Player};
-use friendshipping::truck::Truck;
+use friendshipping::truck::{Truck, Vehicle};
 use friendshipping::{Event, Tuning, World};
 use serde::Serialize;
 
@@ -261,11 +261,11 @@ fn pay_is_base_times_length_times_the_type_times_one_and_the_rarity() {
     let b = load(&mut world, Some(RF2));
     let cells = |to| world.city.route_length(DF1, to).expect("a road") as f32;
     let expect = |cells: f32, kind: f32| Some((2.0 * cells * kind * 1.1).round() as u32);
-    assert_eq!(goods::pay(&world.city, &a, RF1, &tuning), expect(cells(RF1), 1.0));
-    assert_eq!(goods::pay(&world.city, &a, RF2, &tuning), expect(cells(RF2), 1.0));
-    assert_eq!(goods::pay(&world.city, &b, RF2, &tuning), expect(cells(RF2), 3.0));
-    assert_eq!(goods::pay(&world.city, &b, RF1, &tuning), None, "not its drop-off");
-    assert_eq!(goods::pay(&world.city, &a, DF1, &tuning), None, "not a drop-off");
+    assert_eq!(goods::pay(&world.city, &a, RF1, Vehicle::Truck, &tuning), expect(cells(RF1), 1.0));
+    assert_eq!(goods::pay(&world.city, &a, RF2, Vehicle::Truck, &tuning), expect(cells(RF2), 1.0));
+    assert_eq!(goods::pay(&world.city, &b, RF2, Vehicle::Truck, &tuning), expect(cells(RF2), 3.0));
+    assert_eq!(goods::pay(&world.city, &b, RF1, Vehicle::Truck, &tuning), None, "not its drop-off");
+    assert_eq!(goods::pay(&world.city, &a, DF1, Vehicle::Truck, &tuning), None, "not a drop-off");
 }
 
 #[test]
@@ -280,7 +280,7 @@ fn a_load_s_pay_rises_while_it_waits_from_a_minute_on_and_up_to_a_most() {
         assert!((neglect - bonus).abs() < 1e-4, "{neglect} after {seconds} s");
         let cells = world.city.route_length(DF1, RF2).expect("a road") as f32;
         let pay = (2.0 * cells * 1.1 * (1.0 + bonus)).round() as u32;
-        assert_eq!(goods::pay(&world.city, &load, RF2, &tuning), Some(pay), "after {seconds} s");
+        assert_eq!(goods::pay(&world.city, &load, RF2, Vehicle::Truck, &tuning), Some(pay), "after {seconds} s");
     }
     assert!(goods::neglect(&Load { waited: u32::MAX, ..base }, &tuning) <= 0.5);
 }
@@ -308,8 +308,8 @@ fn a_load_waits_at_its_pickup_and_no_longer_once_a_truck_has_it() {
     assert_eq!(world.players[0].haul.cargo, Some(taken), "it gains nothing on the way");
     // What it gained is paid.
     let to = taken.to.unwrap_or(RF1);
-    let pay = goods::pay(&world.city, &taken, to, &world.tuning.loads).expect("pay");
-    let plain = goods::pay(&world.city, &Load { waited: 0, ..taken }, to, &world.tuning.loads).expect("pay");
+    let pay = goods::pay(&world.city, &taken, to, Vehicle::Truck, &world.tuning.loads).expect("pay");
+    let plain = goods::pay(&world.city, &Load { waited: 0, ..taken }, to, Vehicle::Truck, &world.tuning.loads).expect("pay");
     assert!(pay > plain, "{pay} for {plain}");
     park(&mut world, to);
     step(&mut world);
@@ -436,7 +436,7 @@ fn the_crates_the_badges_the_stripe_and_the_hud_show_the_goods() {
     assert_eq!(color, world.tuning.goods[1], "RF 2's color is the second of the goods");
     let striped = list.tagged("truck").any(|command| matches!(&command.op, Op::Polygon { color: c, .. } if *c == color));
     assert!(striped);
-    let pay = goods::pay(&world.city, &carried, RF2, &world.tuning.loads).expect("pay");
+    let pay = goods::pay(&world.city, &carried, RF2, Vehicle::Truck, &world.tuning.loads).expect("pay");
     assert!(texts(&world).contains(&format!("LOAD B TO RF 2 - ${pay}")), "{:?}", texts(&world));
     // A type A load is cardboard.
     let plain = load(&mut world, None);

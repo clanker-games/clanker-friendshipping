@@ -9,7 +9,7 @@ use friendshipping::board::Row;
 use friendshipping::city::{CELL, City, SiteId};
 use friendshipping::goods::{self, GoodsKind, Load};
 use friendshipping::palette::PaletteName;
-use friendshipping::truck::Truck;
+use friendshipping::truck::{Truck, Vehicle};
 use friendshipping::{Event, Tuning, World};
 
 const DF1: SiteId = SiteId::pickup(1);
@@ -99,7 +99,7 @@ fn an_empty_truck_s_board_has_every_pickup_with_its_load_s_pay_and_way() {
     let tuning = &world.tuning.loads;
     let away = |site| world.city.route(world.players[0].truck.pos, vec2(1.0, 0.0), site).expect("a way").length();
     let haul = |from, to| world.city.route_length(from, to).expect("a road");
-    let pay = |row: &Row, to| goods::pay(&world.city, &row.load.expect("a load"), to, tuning).expect("pay");
+    let pay = |row: &Row, to| goods::pay(&world.city, &row.load.expect("a load"), to, Vehicle::Truck, tuning).expect("pay");
 
     // Type A: from the nearer drop-off to the farther.
     let (near, far) = (haul(DF1, RF1), haul(DF1, RF2));
@@ -122,7 +122,7 @@ fn a_loaded_truck_s_board_has_the_drop_offs_that_take_the_load() {
     let rows = world.board_rows(0);
     assert_eq!(rows.iter().map(|row| row.site).collect::<Vec<_>>(), [RF1, RF2]);
     for row in &rows {
-        let pay = goods::pay(&world.city, &a, row.site, &world.tuning.loads).expect("pay");
+        let pay = goods::pay(&world.city, &a, row.site, Vehicle::Truck, &world.tuning.loads).expect("pay");
         assert_eq!(row.pay, Some((pay, pay)));
         let truck = &world.players[0].truck;
         let cells = world.city.route(truck.pos, truck.forward(), row.site).expect("a way").length();

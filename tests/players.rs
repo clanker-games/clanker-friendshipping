@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use engine::prelude::*;
 use friendshipping::city::{CELL, City};
 use friendshipping::goods::Haul;
+use friendshipping::garage::Garage;
 use friendshipping::players::{MEMBERS, SEATS};
 use friendshipping::traffic::CAR_HALF;
 use friendshipping::{Event, Tuning, World};
@@ -170,7 +171,7 @@ fn a_bot_delivers_for_a_member_who_is_away_at_half_the_pay() {
             if let Event::Delivered { member, site, pay, .. } = event {
                 assert!(member == 2 || member == 3, "member 1 stands still");
                 let load = carried[usize::from(member) - 1].expect("a load");
-                let full = friendshipping::goods::pay(&world.city, &load, site, &world.tuning.loads).expect("pay");
+                let full = friendshipping::goods::pay(&world.city, &load, site, friendshipping::truck::Vehicle::Truck, &world.tuning.loads).expect("pay");
                 assert_eq!(pay, (full as f32 * 0.5).round() as u32);
                 delivered.insert(member);
             }
@@ -237,7 +238,7 @@ impl Crowd {
             if input.away || !self.rng.chance(0.05) {
                 continue;
             }
-            match self.rng.index(12) {
+            match self.rng.index(13) {
                 0..=3 => input.up = !input.up,
                 4 => input.down = !input.down,
                 5 => input.left = !input.left,
@@ -246,6 +247,7 @@ impl Crowd {
                 8 => input.b = !input.b,
                 9 => input.digit_5 = !input.digit_5,
                 10 => input.digit_7 = !input.digit_7,
+                11 => input.digit_9 = !input.digit_9,
                 _ => input.start = !input.start,
             }
         }
@@ -260,6 +262,9 @@ fn a_crowd_that_comes_and_goes_breaks_nothing_and_runs_the_same_twice() {
             scope.spawn(move || {
                 let run = |checks: bool| {
                     let mut world = World::new(seed, Tuning::default());
+                    for player in &mut world.players {
+                        player.haul.money = 9000;
+                    }
                     let mut crowd = Crowd::new(seed);
                     for at in 0..3600 {
                         let mut events = Vec::new();
@@ -273,6 +278,7 @@ fn a_crowd_that_comes_and_goes_breaks_nothing_and_runs_the_same_twice() {
                 let (once, again) = (run(true), run(false));
                 assert!(once == again, "seed {seed} differs");
                 assert!(once.here().len() > 8, "a crowd: {}", once.here().len());
+                assert!(once.players.iter().any(|player| player.garage != Garage::default()), "someone bought something");
             });
         }
     });

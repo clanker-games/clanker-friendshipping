@@ -146,6 +146,7 @@ fn each_rig_drives_by_its_own_table() {
 #[test]
 fn key_5_changes_the_vehicle_when_the_truck_is_slow_with_its_nose_where_it_was() {
     let mut world = in_town(Vehicle::Truck);
+    world.players[0].garage.semi = true;
     assert_eq!(world.players[0].truck.rig, Rig::Truck);
     let was = nose(&world.players[0].truck);
     let events = press_digit(&mut world, 5);
@@ -171,6 +172,7 @@ fn a_semi_with_no_room_behind_it_for_its_trailer_is_not_taken() {
     // The small truck with a load, facing north in DF 1's yard: a semi's
     // trailer would reach back into the warehouse under the yard.
     let mut world = in_town(Vehicle::Truck);
+    world.players[0].garage.semi = true;
     world.players[0].haul.cargo = Some(load(None));
     world.goods.docks[0].load = None;
     park(&mut world, DF1, -std::f32::consts::FRAC_PI_2);
@@ -224,6 +226,38 @@ fn a_bobtail_hooks_a_trailer_on_with_a_load_and_leaves_it_at_the_drop_off() {
     assert!(events.iter().any(|event| matches!(event, Event::Delivered { .. })), "{events:?}");
     assert_eq!(world.players[0].truck.rig, Rig::Bobtail);
     assert!((nose(&world.players[0].truck) - was).length() < 1.0);
+}
+
+#[test]
+fn a_semi_is_paid_a_quarter_more_for_a_load_and_the_board_and_the_hud_say_so() {
+    // The same load, with a pay large enough that rounding does not show.
+    let run = |vehicle: Vehicle, bot: bool| {
+        let mut world = in_town(vehicle);
+        world.tuning.loads.base = 1000.0;
+        let waiting = load(Some(RF1));
+        world.goods.docks[0].load = Some(waiting);
+        let full = goods::pay(&world.city, &waiting, RF1, vehicle, &world.tuning.loads).expect("pay");
+        // On the board while it waits, a semi's tractor still with no trailer.
+        assert_eq!(world.board_rows(0)[0].pay, Some((full, full)));
+        world.goods.docks[0].load = None;
+        world.players[0].haul.cargo = Some(waiting);
+        world.players[0].target = Some(RF1);
+        park(&mut world, RF1, 0.0);
+        assert!(texts(&world).contains(&format!("LOAD B TO RF 1 - ${full}")), "{:?}", texts(&world));
+        assert_eq!(world.board_rows(0)[0].pay, Some((full, full)));
+        // Member 2 is in and member 1, who was, is away; or member 1 is in.
+        world.players[0].seen = true;
+        let inputs = if bot { [Input::AWAY, Input { member: 2, ..Input::NONE }] } else { [Input::NONE, Input::AWAY] };
+        world.step_players(&inputs, &mut Vec::new());
+        (full, world.players[0].haul.money)
+    };
+    let (truck, truck_paid) = run(Vehicle::Truck, false);
+    let (semi, semi_paid) = run(Vehicle::Semi, false);
+    assert!(truck > 1000);
+    assert_eq!((truck_paid, semi_paid), (truck, semi), "paid what was shown");
+    assert_eq!(semi, (truck as f32 * 1.25).round() as u32);
+    // A bot has its half of the semi's pay.
+    assert_eq!(run(Vehicle::Semi, true).1, (semi as f32 * 0.5).round() as u32);
 }
 
 #[test]

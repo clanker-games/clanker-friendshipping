@@ -16,13 +16,8 @@ use engine::prelude::*;
 use crate::city::{CELL, SiteId};
 use crate::goods::{self, Load};
 use crate::look::Look;
-use crate::view::{HUD_MARGIN, HUD_SCALE};
+use crate::panel::{GLYPH, Panel, ROOM, ROW};
 use crate::{Event, World};
-
-/// The height of a row, the room round the rows, and the width of a glyph.
-const ROW: f32 = 28.0;
-const ROOM: f32 = 16.0;
-const GLYPH: f32 = 8.0 * HUD_SCALE as f32;
 
 /// The columns, in glyphs from the left: the pickups' and the drop-offs'.
 const PICKUP_COLUMNS: [(usize, &str); 6] = [(2, "FROM"), (10, "TO"), (18, "PAY"), (30, "BONUS"), (37, "CELLS"), (46, "TIME")];
@@ -62,6 +57,7 @@ impl World {
     pub fn board_rows(&self, at: usize) -> Vec<Row> {
         let player = &self.players[at];
         let truck = &player.truck;
+        let vehicle = truck.rig.vehicle();
         let tuning = &self.tuning.loads;
         let dropoffs = goods::dropoffs(&self.city);
         (self.board_sites(at).into_iter())
@@ -72,7 +68,7 @@ impl World {
                         site,
                         load: Some(load),
                         restock: 0,
-                        pay: goods::pay(&self.city, &load, site, tuning).map(|pay| (pay, pay)),
+                        pay: goods::pay(&self.city, &load, site, vehicle, tuning).map(|pay| (pay, pay)),
                         cells: away.map(|cells| (cells, cells)),
                     };
                 }
@@ -80,7 +76,7 @@ impl World {
                 let load = dock.and_then(|dock| dock.load);
                 let ways: Vec<(u32, u32)> = (load.iter())
                     .flat_map(|load| dropoffs.iter().map(move |&to| (load, to)))
-                    .filter_map(|(load, to)| Some((goods::pay(&self.city, load, to, tuning)?, self.city.route_length(site, to)?)))
+                    .filter_map(|(load, to)| Some((goods::pay(&self.city, load, to, vehicle, tuning)?, self.city.route_length(site, to)?)))
                     .collect();
                 let cells = span(ways.iter().map(|way| way.1));
                 Row {
@@ -137,7 +133,6 @@ impl World {
     /// A row's commands are tagged `board:number of its row`, the rest
     /// `board:0`.
     pub(crate) fn draw_board(&self, seat: usize, at: usize, look: &Look, d: &mut DrawList) {
-        let p = look.palette;
         let rows = self.board_rows(at);
         let sites: Vec<SiteId> = rows.iter().map(|row| row.site).collect();
         let mark = self.board_mark(seat, at, &sites);
@@ -151,35 +146,21 @@ impl World {
             0 | 1 => format!("{title} - ENTER"),
             rows => format!("{title} - UP/DOWN ENTER OR 1-{rows}"),
         };
-        let size = vec2(width as f32 * GLYPH + ROOM * 2.0, (rows.len() + 2) as f32 * ROW + ROOM * 2.0);
-        let canvas = vec2(Self::CANVAS_SIZE.0 as f32, Self::CANVAS_SIZE.1 as f32);
-        let corner = vec2(((canvas.x - size.x) / 2.0).round(), canvas.y - HUD_MARGIN - size.y);
-        d.round_rect(Rect::new(corner.x, corner.y, size.x, size.y), ROOM, p.ink).tag("board", 0);
-        let write = |d: &mut DrawList, line: usize, column: usize, text: &str, color: Color, id: u32| {
-            let pos = corner + vec2(ROOM + column as f32 * GLYPH, ROOM + line as f32 * ROW + (ROW - GLYPH) / 2.0);
-            d.text_scaled(pos, text, HUD_SCALE, color).tag("board", id);
+        let texts: Vec<Vec<String>> = rows.iter().map(|row| self.row_texts(row, loaded)).collect();
+        let panel = Panel {
+            tag: "board",
+            title: &title,
+            columns,
+            width,
+            rows: &texts,
+            mark,
         };
-        write(d, 0, 0, &title, p.ink_text, 0);
-        for &(column, name) in columns {
-            write(d, 1, column, name, p.ink_text, 0);
-        }
+        panel.draw(look, d);
         for (at, row) in rows.iter().enumerate() {
-            let (line, id) = (at + 2, at as u32 + 1);
-            let mut color = p.ink_text;
-            let top = corner.y + ROOM + line as f32 * ROW;
-            if at == mark {
-                let pill = Rect::new(corner.x + ROOM / 2.0, top, size.x - ROOM, ROW);
-                d.round_rect(pill, ROW / 2.0, p.ink_text).tag("board", id);
-                color = p.ink;
-            }
-            write(d, line, 0, &id.to_string(), color, id);
-            for ((column, _), text) in columns.iter().zip(self.row_texts(row, loaded)) {
-                write(d, line, *column, &text, color, id);
-            }
             if let Some(load) = &row.load {
-                let middle = vec2(corner.x + ROOM + CRATE_COLUMN * GLYPH, top + ROW / 2.0);
+                let middle = vec2(panel.frame().x + ROOM + CRATE_COLUMN * GLYPH, panel.row_top(at) + ROW / 2.0);
                 let crate_color = if loaded { goods::dropoff_color(look, row.site) } else { goods::load_color(look, load) };
-                look.load_crate(d, middle, 18.0, crate_color, ("board", id));
+                look.load_crate(d, middle, 18.0, crate_color, ("board", at as u32 + 1));
             }
         }
     }
