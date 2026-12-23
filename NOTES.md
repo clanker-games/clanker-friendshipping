@@ -11,6 +11,14 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+## Interface
+
+## Fixes
+
+# v0.4 · 2026-12-23
+
+## Gameplay
+
 - A load that waits pays more: after a minute at its pickup its pay starts to rise, up to twice as much.
 - A new city, more than twice the size: a downtown of tall buildings round a central park, quiet suburbs of houses, lawns and driveways, and industry on the edges with warehouses and stacks of containers. Wide avenues join them.
 - Most deliveries are longer and pay more: most pickups are in industry, and every drop-off is in the suburbs. Your money and your load come with you, and a truck that is off the road is parked near the middle of the new city.
@@ -23,8 +31,6 @@ v0.3, dated today, and commits nothing. -->
 - The minimap shows the streets round you, with the sites farther off as dots on its edge.
 - 8 opens a map of the whole city, with every site's name.
 - The top line names the part of town you are in.
-
-## Fixes
 
 # v0.3 · 2026-12-22
 
