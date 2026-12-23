@@ -83,6 +83,9 @@ pub struct Player {
     /// What the truck drove by in the last step, the player's input or the
     /// auto-steer's, for the brake lights.
     pub drove: Input,
+    /// How hard the engine pulls, from 0 to 1: the throttle eased, since the
+    /// auto-steer flicks it on and off. Only its sound has it.
+    pub pull: f32,
     pub skids: Skids,
 }
 
@@ -133,6 +136,7 @@ impl Player {
             autosteer: None,
             waits_for: None,
             drove: Input::NONE,
+            pull: 0.0,
             skids: Skids::default(),
         }
     }
@@ -197,6 +201,11 @@ pub struct Seat {
 }
 
 impl Seat {
+    /// What is open and marked, for the click when it changes.
+    pub(crate) fn screens(&self) -> impl PartialEq + use<> {
+        (self.board, self.garage, self.bank, self.stats, self.map)
+    }
+
     /// The place in [`World::players`] of the member in it.
     pub fn player(&self) -> Option<usize> {
         usize::from(self.member).checked_sub(1)

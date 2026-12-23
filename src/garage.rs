@@ -26,6 +26,7 @@ use crate::goods;
 use crate::look::{self, Freight, Livery, Look};
 use crate::looks::{Paint, Stripe, Trim};
 use crate::panel::Panel;
+use crate::sound::Cue;
 use crate::truck::{Rig, TruckTuning, Vehicle};
 use crate::{Event, World};
 
@@ -315,7 +316,17 @@ impl World {
             return;
         }
         if pressed.start {
+            let before = events.len();
             self.pick(at, marked, events);
+            let done = &events[before..];
+            let cue = if done.iter().any(|event| matches!(event, Event::Bought { .. })) {
+                Cue::Buy
+            } else if done.is_empty() {
+                Cue::Refused
+            } else {
+                Cue::Tick
+            };
+            events.push(cue.to(seat));
             return;
         }
         let page = marked.page().rows();

@@ -16,6 +16,7 @@ use crate::city::{SiteId, SiteKind};
 use crate::goods;
 use crate::look::Look;
 use crate::panel::Panel;
+use crate::sound::Cue;
 use crate::{Event, World};
 
 /// The levels of a pickup.
@@ -88,7 +89,7 @@ impl World {
             return;
         }
         if pressed.start {
-            self.pay_or_upgrade(at, marked, events);
+            self.pay_or_upgrade(seat, at, marked, events);
             return;
         }
         let rows = sites.len();
@@ -102,11 +103,12 @@ impl World {
     }
 
     /// Buys the next level of the pickup `site` with the bank's money, or pays
-    /// in some of player `at`'s while it has too little.
-    fn pay_or_upgrade(&mut self, at: usize, site: SiteId, events: &mut Vec<Event>) {
+    /// in some of player `at`'s, in seat `seat`, while it has too little.
+    fn pay_or_upgrade(&mut self, seat: usize, at: usize, site: SiteId, events: &mut Vec<Event>) {
         let member = at as u8 + 1;
         let level = self.goods.level(site);
         let Some(price) = self.tuning.bank.price(level) else {
+            events.push(Cue::Refused.to(seat));
             return;
         };
         if self.built_since(PAUSE).is_some() {
@@ -120,6 +122,9 @@ impl World {
                 player.given = player.given.saturating_add(money);
                 self.bank = self.bank.saturating_add(money);
                 events.push(Event::Gave { member, money, bank: self.bank });
+                events.push(Cue::Coins.to(seat));
+            } else {
+                events.push(Cue::Refused.to(seat));
             }
             return;
         }
@@ -138,6 +143,7 @@ impl World {
             price,
             bank: self.bank,
         });
+        events.push(Cue::Buy.all());
     }
 
     /// The bank of player `at`, with `marked` marked, over the bottom of the

@@ -50,7 +50,7 @@ fn tap(world: &mut World, input: Input) -> Vec<Event> {
             panic!("{error}");
         }
     }
-    events
+    common::facts(events)
 }
 
 fn drawn(world: &World, seat: usize) -> DrawList {
@@ -125,7 +125,7 @@ fn each_look_is_bought_once_goes_on_and_comes_off_and_on_for_nothing() {
             world.step(&START, &mut events);
         }
         world.step(&Input::NONE, &mut events);
-        assert_eq!(events, [Event::Bought { member: 1, item, price, money: 7 }, changed(true)]);
+        assert_eq!(common::facts(events), [Event::Bought { member: 1, item, price, money: 7 }, changed(true)]);
         assert!(world.players[0].looks.wears(item) && world.players[0].looks.owns(item));
         assert_eq!(tap(&mut world, START), [changed(false)]);
         assert!(!world.players[0].looks.wears(item) && world.players[0].looks.owns(item));

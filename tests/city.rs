@@ -372,7 +372,8 @@ fn the_minimap_shows_the_streets_round_the_truck_and_cuts_off_the_rest() {
 fn the_key_8_opens_the_map_of_the_whole_city_with_every_site_s_name() {
     let (closed, _) = after(Tuning::default(), "wait:2");
     let (open, events) = after(Tuning::default(), "8 wait");
-    assert!(open.seats[0].map && events.is_empty());
+    assert!(open.seats[0].map);
+    assert_eq!(common::facts(events.into_iter().map(|(_, event)| event).collect()), []);
     let texts = |world: &World| {
         let list = drawn(world);
         assert_eq!(list.first_unscaled().map(|command| format!("{command:?}")), None);

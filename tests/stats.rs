@@ -1,6 +1,8 @@
 //! The stats: what a bot does counted apart from its member, the key 0, that
 //! one screen is open at a time, the order, the save, and the drawing.
 
+mod common;
+
 use engine::prelude::*;
 use friendshipping::palette::PaletteName;
 use friendshipping::players::{MEMBERS, SEATS};
@@ -24,7 +26,7 @@ fn step(world: &mut World, held: &[Input]) -> Vec<Event> {
     if let Err(error) = world.check_invariants() {
         panic!("{error}");
     }
-    events
+    common::facts(events)
 }
 
 /// The first member holds `input` for a step, and nothing for the next. A

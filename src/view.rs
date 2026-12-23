@@ -320,7 +320,7 @@ impl World {
         let bottom = height - HUD_MARGIN - label_height(SPEED_SCALE);
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
         // In a world of several the label at the right leaves less room.
-        let driving = if shared { "Z BRAKE X AUTO" } else { "ARROWS Z BRAKE X AUTO" };
+        let driving = if shared { "Z BRAKE X AUTO H HORN" } else { "ARROWS Z BRAKE X AUTO H HORN" };
         let screens = "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE 0 STATS";
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),

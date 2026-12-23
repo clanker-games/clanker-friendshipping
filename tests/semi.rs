@@ -57,7 +57,7 @@ fn step_with(world: &mut World, input: Input) -> Vec<Event> {
     if let Err(error) = world.check_invariants() {
         panic!("{error}");
     }
-    events
+    common::facts(events)
 }
 
 fn step(world: &mut World) -> Vec<Event> {

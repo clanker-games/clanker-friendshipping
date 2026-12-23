@@ -70,7 +70,7 @@ fn tap(world: &mut World, input: Input) -> Vec<Event> {
             panic!("{error}");
         }
     }
-    events
+    common::facts(events)
 }
 
 fn drawn(world: &World) -> DrawList {
@@ -183,7 +183,7 @@ fn the_auto_steer_keeps_the_wheel_while_the_mark_moves() {
     tap(&mut world, UP);
     assert!(world.players[0].autosteer.is_some());
     let events = tap(&mut world, Input { left: true, ..Input::NONE });
-    assert_eq!(events, [Event::AutoSteer { member: 1, on: false }], "Left still takes it");
+    assert_eq!(common::facts(events), [Event::AutoSteer { member: 1, on: false }], "Left still takes it");
 }
 
 #[test]

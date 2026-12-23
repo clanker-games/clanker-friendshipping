@@ -81,7 +81,7 @@ fn step(world: &mut World) -> Vec<Event> {
     if let Err(error) = world.check_invariants() {
         panic!("{error}");
     }
-    events
+    common::facts(events)
 }
 
 /// A load of a type, made at DF 1 with a rarity of 0.1.
@@ -185,7 +185,7 @@ fn a_pickup_has_a_new_load_restock_seconds_after_its_last_is_taken() {
     }
     let events = step(&mut world);
     let made = world.goods.docks[0].load.expect("a new load");
-    assert_eq!(events, [Event::GoodsReady { site: DF1, load: made.id, kind: made.kind }]);
+    assert_eq!(common::facts(events), [Event::GoodsReady { site: DF1, load: made.id, kind: made.kind }]);
     assert_eq!(made.made, 1201, "made on the step it was ready");
 }
 

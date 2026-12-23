@@ -12,7 +12,7 @@
 //! the delivery board, where the GPS's target is picked, the digit keys 1 to 4 pick the palette, 5 changes the
 //! vehicle, the small truck or the semi, 6 the cab's color, 7 opens the
 //! bank, 8 opens the map of the whole city, 9 the
-//! garage, and 0 the stats.
+//! garage, and 0 the stats. H is the horn.
 //!
 //! Up to eight play one world at once, of sixteen friends it may have, in a
 //! rollback match: `docs/worlds-plan.md`.
@@ -23,6 +23,7 @@
 //! - [`truck`]: how a truck drives, its one step from an `Input`, its rig, and
 //!   its skid marks.
 //! - [`collide`]: a turned box against a solid rectangle.
+//! - [`sound`]: what is heard, and by whom.
 //! - [`stats`]: who earned, gave and drove the most.
 //! - [`city`]: the city from its map: blocks, buildings, parks, sites, roads
 //!   and their lines, its districts, what is solid, and each site's distance
@@ -55,6 +56,7 @@ pub mod palette;
 pub mod panel;
 pub mod players;
 pub mod route;
+pub mod sound;
 pub mod stats;
 pub mod street;
 pub mod traffic;
@@ -76,6 +78,7 @@ use looks::LooksTuning;
 use palette::{Family, PaletteName, Palettes};
 use players::{KeptPlayer, MEMBERS, Player, SEATS, Seat, WorldTuning};
 use route::Route;
+use sound::Cue;
 use traffic::{Rolling, Traffic, TrafficTuning};
 use truck::{MAX_SKIDS, Rig, Truck, TruckTuning, Vehicle};
 
@@ -86,6 +89,9 @@ pub const CANVAS_SIZE: (u32, u32) = (1280, 720);
 /// length is drawn at 1.5 times its size, so an edge is as sharp there as on
 /// the canvas. `tests/draw_time.rs` has what a frame of that size takes.
 pub const WINDOW_DRAW_MAX: (u32, u32) = (1920, 1080);
+
+/// The horn, held.
+pub const HORN: Act = Act::of(World::ACTIONS, "horn");
 
 /// How far past a truck's box a step looks for solids: more than a step's
 /// move and a push out of a wall.
@@ -235,6 +241,11 @@ pub enum Event {
     /// The player bought the pickup this level with `price` of the bank's
     /// money, and `bank` is left.
     Upgraded { member: u8, site: SiteId, level: u8, price: u32, bank: u32 },
+    /// A sound that plays once: in seat `to` alone, for all who are near the
+    /// cell `at`, or for everyone. It has a whole cell and no speed: a frame
+    /// stepped again after a late input gives an event that differs at all
+    /// once more, and its sound would play twice.
+    Heard { cue: Cue, to: Option<u8>, at: Option<(i32, i32)> },
 }
 
 /// The whole state of the game.
@@ -429,6 +440,7 @@ impl World {
                     kind: load.kind,
                     to: load.to,
                 });
+                events.push(Cue::Load.near(self.players[at].truck.pos));
                 self.next_after_pickup(site, &load)
             }
             Some(Handled::Delivered { load, at: to, pay }) => {
@@ -450,6 +462,7 @@ impl World {
                     pay,
                     money,
                 });
+                events.extend(self.seat_of(at).map(|seat| Cue::Cash.to(seat)));
                 if bot { self.bot_pickup(at) } else { self.next_after_delivery(to) }
             }
         };
@@ -535,6 +548,7 @@ impl World {
         // While the board, the garage or the bank is open its rows have the
         // digits, and Up and Down. The key of one closes the others.
         let was_open = self.seats[seat].in_menu();
+        let screens = self.seats[seat].screens();
         if pressed.digit(7) || (self.seats[seat].bank.is_some() && !pressed.digit(9)) {
             self.press_bank(seat, at, &pressed, events);
         } else if self.seats[seat].garage.is_some() || pressed.digit(9) {
@@ -550,6 +564,9 @@ impl World {
             self.seats[seat].map = !self.seats[seat].map;
         }
         self.press_stats(seat, &pressed);
+        if self.seats[seat].screens() != screens {
+            events.push(Cue::Tick.to(seat));
+        }
         let player = &mut self.players[at];
         let takes_wheel = (!menu && (pressed.up || pressed.down)) || pressed.left || pressed.right || pressed.a;
         if pressed.b || (player.autosteer.is_some() && takes_wheel) {
@@ -578,6 +595,8 @@ impl World {
                 self.open_garage(seat, Item::Vehicle(vehicle));
             } else if self.switch_vehicle(at, vehicle) {
                 events.push(Event::VehicleChanged { member, vehicle });
+            } else {
+                events.push(Cue::Refused.to(seat));
             }
         }
         if pressed.digit(6) {
@@ -620,6 +639,8 @@ impl World {
         if let Some(speed) = hit.filter(|&speed| speed >= tuning.bump_speed) {
             player.bumps += 1;
             events.push(Event::Bumped { member: at as u8 + 1, speed });
+            let cue = if speed >= sound::CRASH_SPEED { Cue::Crash } else { Cue::Bump };
+            events.push(cue.near(truck.pos));
         }
         if truck.spin != 0.0 && !spun {
             events.push(Event::SpunOut {
@@ -637,6 +658,10 @@ impl World {
         player.autosteer = autosteer;
         player.waits_for = waits_for;
         player.drove = drove;
+        // Backing up is the brake held at a stop.
+        let pulls = drove.up || (drove.down && truck.along() <= truck::STILL);
+        let toward = if pulls { 1.0 } else { 0.0 } - player.pull;
+        player.pull = (player.pull + toward.clamp(-sound::PULL_RATE * DT, sound::PULL_RATE * DT)).clamp(0.0, 1.0);
     }
 }
 
@@ -647,6 +672,8 @@ impl Game for World {
     const CANVAS_SIZE: (u32, u32) = CANVAS_SIZE;
     /// The digit keys pick the palette, so `b` is free for the auto-steer.
     const KEYS: bool = true;
+    const ACTIONS: &'static [Action] = &[Action::new("horn", "Horn").key(Bind::H).pad(Bind::PadNorth)];
+    const HEARING: f32 = sound::CARRIES;
     /// The window fills a screen that is not a whole multiple of the canvas
     /// (A107), and draws the frame at its own size up to [`WINDOW_DRAW_MAX`].
     const FILL_WINDOW: bool = true;
@@ -669,6 +696,10 @@ impl Game for World {
         AssetFile {
             name: "city.map",
             bytes: include_bytes!("../assets/city.map"),
+        },
+        AssetFile {
+            name: "sounds.toml",
+            bytes: include_bytes!("../assets/sounds.toml"),
         },
     ];
 
@@ -772,6 +803,36 @@ impl Game for World {
                 self.players[at].garage.semi |= vehicle == Vehicle::Semi;
                 self.switch_vehicle(at, vehicle);
             }
+        }
+    }
+
+    fn sound(event: &Event) -> Option<&'static str> {
+        Self::sound_seat(event, 0)
+    }
+
+    fn sound_seat(event: &Event, seat: u32) -> Option<&'static str> {
+        match *event {
+            Event::Heard { cue, to, .. } if to.is_none_or(|to| u32::from(to) == seat) => Some(cue.name()),
+            _ => None,
+        }
+    }
+
+    fn sound_at(event: &Event) -> Option<(f32, f32)> {
+        let Event::Heard { at: Some((col, row)), .. } = *event else {
+            return None;
+        };
+        Some(((col as f32 + 0.5) * CELL, (row as f32 + 0.5) * CELL))
+    }
+
+    /// Each player hears from their own truck.
+    fn ear(&self, seat: u32) -> Option<(f32, f32)> {
+        let truck = &self.players[self.seats.get(seat as usize)?.player()?].truck;
+        Some((truck.pos.x, truck.pos.y))
+    }
+
+    fn voices(&self, seat: u32, voices: &mut Voices) {
+        if (seat as usize) < SEATS {
+            self.name_voices(seat as usize, voices);
         }
     }
 
@@ -889,6 +950,9 @@ impl World {
         }
         if !(truck.velocity.x.is_finite() && truck.velocity.y.is_finite()) {
             return Err(format!("the velocity of member {member}'s truck is {:?}", truck.velocity));
+        }
+        if !(0.0..=1.0).contains(&player.pull) {
+            return Err(format!("the engine of member {member} pulls {}, outside 0 to 1", player.pull));
         }
         if !(-PI..=PI).contains(&truck.heading) {
             return Err(format!("the truck of member {member} faces {} radians, outside -pi to pi", truck.heading));

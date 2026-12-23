@@ -51,7 +51,7 @@ fn tap(world: &mut World, input: Input) -> Vec<Event> {
             panic!("{error}");
         }
     }
-    events
+    common::facts(events)
 }
 
 fn drawn(world: &World) -> DrawList {
@@ -77,7 +77,7 @@ fn a_new_player_has_the_small_truck_and_buys_the_semi() {
     assert_eq!(world.seats[0].garage, Some(SEMI), "the semi is marked while it is not theirs");
     let events = tap(&mut world, START);
     let bought = Event::Bought { member: 1, item: SEMI, price: 2500, money: 100 };
-    assert_eq!(events, [bought.clone(), Event::VehicleChanged { member: 1, vehicle: Vehicle::Semi }]);
+    assert_eq!(common::facts(events), [bought.clone(), Event::VehicleChanged { member: 1, vehicle: Vehicle::Semi }]);
     assert!(World::saves(&bought), "a game played alone is saved then");
     assert_eq!(world.players[0].truck.rig, Rig::Bobtail);
     assert_eq!((world.players[0].garage.semi, world.players[0].haul.money), (true, 100));
@@ -112,7 +112,7 @@ fn a_part_has_three_levels_each_at_its_price_and_no_more() {
         for (level, price) in (1..).zip([500, 1200, 2500]) {
             let before = world.players[0].haul.money;
             let events = tap(&mut world, START);
-            assert_eq!(events, [Event::Bought { member: 1, item, price, money: before - price }]);
+            assert_eq!(common::facts(events), [Event::Bought { member: 1, item, price, money: before - price }]);
             assert_eq!(world.players[0].garage.level(part), level);
         }
         assert_eq!(tap(&mut world, START), [], "full");
@@ -203,7 +203,7 @@ fn a_semi_bought_on_the_move_is_theirs_and_driven_once_they_stop() {
     }
     world.seats[0].garage = Some(SEMI);
     let events = tap(&mut world, START);
-    assert_eq!(events, [Event::Bought { member: 1, item: SEMI, price: 2500, money: 0 }]);
+    assert_eq!(common::facts(events), [Event::Bought { member: 1, item: SEMI, price: 2500, money: 0 }]);
     assert_eq!(world.players[0].truck.rig, Rig::Truck);
     assert!(texts(&world).contains(&"YOURS - STOP TO CHANGE".to_string()));
     world.players[0].truck.velocity = Vec2::ZERO;

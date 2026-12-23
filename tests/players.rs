@@ -2,6 +2,8 @@
 //! through each other, a bot drives for a member who is away, and a save has
 //! what everyone has.
 
+mod common;
+
 use std::collections::BTreeSet;
 
 use engine::prelude::*;
@@ -45,7 +47,7 @@ fn step(world: &mut World, inputs: &[Input]) -> Vec<Event> {
     if let Err(error) = world.check_invariants() {
         panic!("{error}");
     }
-    events
+    common::facts(events)
 }
 
 fn texts(world: &World, seat: u32) -> Vec<String> {

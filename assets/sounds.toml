@@ -1,0 +1,272 @@
+# The small truck's engine: a pulse for each firing, 60 a second, whose
+# strength differs from cylinder to cylinder, so it growls and does not hum,
+# under the exhaust's rush. A voice: the speed moves its pitch.
+[engine]
+loop = 2.0
+blend = 0.25
+energy = -22
+
+[[engine.layer]]          # the firing
+kind = "modes"
+hz = 60
+modes = [[1, 0.3, 10], [2, 0.6, 10], [3, 0.7, 10], [4, 0.7, 10], [5, 0.55, 10], [6, 0.4, 10], [8, 0.25, 10], [10, 0.15, 10], [13, 0.08, 10]]
+hold = 2.3
+level = 0.4
+
+[[engine.layer]]          # the cylinders are not alike
+kind = "modes"
+hz = 30
+modes = [[1, 0.3, 10], [3, 0.7, 10], [5, 0.8, 10], [7, 0.7, 10], [9, 0.5, 10], [11, 0.3, 10]]
+hold = 2.3
+level = 0.2
+
+[[engine.layer]]          # the exhaust
+kind = "noise"
+filter = "low"
+hz = 900
+attack = 0.01
+hold = 2.3
+decay = 0.02
+level = 1.6
+
+# The semi's diesel: lower, 36 firings a second, each a knock in the iron.
+[diesel]
+loop = 2.0
+blend = 0.25
+energy = -21
+
+[[diesel.layer]]          # the firing
+kind = "modes"
+hz = 36
+modes = [[1, 0.2, 10], [2, 0.4, 10], [3, 0.6, 10], [4, 0.75, 10], [5, 0.75, 10], [6, 0.65, 10], [8, 0.5, 10], [11, 0.3, 10], [14, 0.2, 10], [18, 0.12, 10]]
+hold = 2.3
+level = 0.35
+
+[[diesel.layer]]          # the cylinders are not alike
+kind = "modes"
+hz = 36
+modes = [[1.5, 0.4, 10], [2.5, 0.6, 10], [3.5, 0.8, 10], [4.5, 0.7, 10], [6.5, 0.5, 10], [8.5, 0.35, 10], [12.5, 0.2, 10]]
+hold = 2.3
+level = 0.22
+
+[[diesel.layer]]          # the knock of each
+kind = "grains"
+over = 2.3
+pace = [36, 36]
+hz = [700, 1500]
+q = 2.5
+decay = 0.004
+each = [2.0, 4.0]
+level = 1.0
+
+[[diesel.layer]]          # the exhaust
+kind = "noise"
+filter = "low"
+hz = 700
+attack = 0.01
+hold = 2.3
+decay = 0.02
+level = 1.5
+
+# Tires that slide: rubber that sticks and slips, a rough band and a squeal.
+[skid]
+loop = 1.0
+blend = 0.2
+energy = -23
+
+[[skid.layer]]
+kind = "noise"
+filter = "band"
+hz = 950
+q = 3.0
+attack = 0.01
+hold = 1.25
+decay = 0.02
+
+[[skid.layer]]
+kind = "noise"
+filter = "band"
+hz = 1350
+q = 14.0
+attack = 0.01
+hold = 1.25
+decay = 0.02
+level = 1.6
+
+[[skid.layer]]
+kind = "noise"
+filter = "low"
+hz = 400
+attack = 0.01
+hold = 1.25
+decay = 0.02
+level = 0.35
+
+# The horn: two brass notes a third apart, as long as it is held.
+[horn]
+loop = 0.5
+blend = 0.1
+energy = -19
+
+[[horn.layer]]
+kind = "modes"
+hz = 370
+modes = [[1, 0.7, 10], [2, 0.8, 10], [3, 0.6, 10], [4, 0.4, 10], [5, 0.25, 10], [6, 0.15, 10]]
+hold = 0.65
+
+[[horn.layer]]
+kind = "modes"
+hz = 466
+modes = [[1, 0.7, 10], [2, 0.7, 10], [3, 0.5, 10], [4, 0.3, 10], [5, 0.2, 10]]
+hold = 0.65
+level = 0.9
+
+# A knock against a wall or a car: a panel gives, and rattles.
+[bump]
+energy = -27
+vary = 1.0
+
+[[bump.layer]]
+preset = "thud"
+
+[[bump.layer]]            # the panel
+kind = "modes"
+hz = 310
+modes = [[1.0, 0.6, 0.05], [1.41, 0.8, 0.045], [2.17, 0.7, 0.035], [3.3, 0.4, 0.025], [4.9, 0.2, 0.015]]
+seconds = 0.4
+level = 0.14
+
+# The same at speed: more weight, and sheet metal that crumples.
+[crash]
+energy = -24
+vary = 1.0
+
+[[crash.layer]]
+preset = "thud"
+pitch = 0.8
+stretch = 1.5
+
+[[crash.layer]]           # sheet metal
+kind = "modes"
+hz = 260
+modes = [[1.0, 0.6, 0.12], [1.47, 0.9, 0.1], [2.09, 0.8, 0.08], [2.93, 0.6, 0.06], [4.3, 0.4, 0.04], [6.1, 0.25, 0.03]]
+seconds = 0.7
+level = 0.16
+
+[[crash.layer]]           # it crumples
+kind = "noise"
+filter = "band"
+hz = [1500, 600]
+sweep = 0.08
+q = 0.8
+decay = 0.05
+seconds = 0.4
+level = 0.7
+
+# A load goes on: a crate slides over the boards, lands, and the latch shuts.
+[load]
+energy = -26
+
+[[load.layer]]
+preset = "drag"
+pitch = 0.7
+stretch = 1.3
+level = 0.6
+
+[[load.layer]]
+preset = "thud"
+at = 0.24
+
+[[load.layer]]            # the latch
+kind = "modes"
+at = 0.42
+hz = 820
+modes = [[1.0, 0.7, 0.03], [1.52, 0.9, 0.025], [2.31, 0.6, 0.018], [3.7, 0.3, 0.01]]
+seconds = 0.2
+level = 0.2
+
+# Paid: the crate is down, and two notes of a wooden bar and a third.
+[cash]
+energy = -24
+
+[[cash.layer]]
+preset = "thud"
+level = 2.5
+
+[[cash.layer]]
+preset = "bar"
+at = 0.14
+
+[[cash.layer]]
+kind = "modes"
+at = 0.36
+hz = 1174.66
+modes = [[1.0, 1.0, 0.2], [3.98, 0.25, 0.05]]
+seconds = 0.8
+level = 0.6
+
+# Bought: a wrench goes round three clicks and the new part rings.
+[buy]
+energy = -27
+
+[[buy.layer]]
+kind = "modes"
+hz = 1500
+modes = [[1.0, 0.8, 0.012], [1.6, 0.7, 0.01], [2.4, 0.5, 0.007]]
+seconds = 0.08
+level = 0.3
+notes = [[0.0, 1500], [0.06, 1500], [0.12, 1560]]
+
+[[buy.layer]]
+preset = "knock"
+at = 0.2
+level = 0.6
+
+[[buy.layer]]
+kind = "modes"
+at = 0.2
+hz = 784
+modes = [[1.0, 1.0, 0.22], [2.76, 0.4, 0.12], [5.4, 0.2, 0.06]]
+seconds = 0.9
+level = 0.35
+
+# Paid into the bank: four coins fall in a tin.
+[coins]
+energy = -31
+
+[[coins.layer]]
+kind = "modes"
+hz = 2400
+modes = [[1.0, 0.8, 0.05], [1.47, 0.7, 0.04], [2.18, 0.4, 0.025]]
+seconds = 0.3
+level = 0.3
+notes = [[0.0, 2400], [0.07, 2750, 0.8], [0.13, 2250, 0.9], [0.21, 2600, 0.6]]
+
+[[coins.layer]]
+kind = "modes"
+hz = 520
+modes = [[1.0, 0.8, 0.03], [1.7, 0.6, 0.02]]
+seconds = 0.2
+level = 0.25
+notes = [[0.0, 520], [0.07, 540, 0.8], [0.13, 505, 0.9], [0.21, 530, 0.6]]
+
+# A menu's mark moves: a small click.
+[tick]
+energy = -36
+
+[[tick.layer]]
+preset = "knock"
+pitch = 2.4
+stretch = 0.6
+
+# It cannot be: two dull knocks, the second lower.
+[refused]
+energy = -26
+
+[[refused.layer]]
+kind = "modes"
+hz = 220
+modes = [[1.0, 1.0, 0.05], [2.0, 0.6, 0.04], [3.02, 0.4, 0.03], [4.1, 0.2, 0.02]]
+seconds = 0.3
+level = 0.5
+notes = [[0.0, 220], [0.12, 175]]

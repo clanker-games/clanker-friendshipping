@@ -4,6 +4,7 @@
 
 use engine::assets::Assets;
 use engine::prelude::*;
+use friendshipping::Event;
 use friendshipping::city::City;
 
 /// The kinds of `assets/city.map`, with the same keys, drawn as nothing, and
@@ -92,4 +93,9 @@ pub fn open_lot() -> City {
         })
         .collect();
     city(&rows)
+}
+
+/// `events` without the sounds, which `tests/sound.rs` checks.
+pub fn facts(events: Vec<Event>) -> Vec<Event> {
+    events.into_iter().filter(|event| !matches!(event, Event::Heard { .. })).collect()
 }

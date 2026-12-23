@@ -2,6 +2,8 @@
 //! what a level does to every pay, two who press at once, the save, and the
 //! drawing. All in the game's own city, with no traffic.
 
+mod common;
+
 use engine::prelude::*;
 use friendshipping::bank::{BUILT_SHOWN, LEVELS, PAUSE};
 use friendshipping::city::SiteId;
@@ -44,7 +46,7 @@ fn tap_all(world: &mut World, held: &[Input]) -> Vec<Event> {
             panic!("{error}");
         }
     }
-    events
+    common::facts(events)
 }
 
 fn tap(world: &mut World, input: Input) -> Vec<Event> {
@@ -180,7 +182,7 @@ fn enter_pays_in_until_the_bank_can_buy_and_then_buys_with_its_money() {
     for _ in 0..40 {
         world.step(&Input { member: 1, ..START }, &mut events);
     }
-    assert_eq!(events, [Event::Gave { member: 1, money: 500, bank: 3000 }]);
+    assert_eq!(common::facts(events), [Event::Gave { member: 1, money: 500, bank: 3000 }]);
     tap(&mut world, Input::NONE);
     let upgraded = Event::Upgraded { member: 1, site: DF2, level: 1, price: 3000, bank: 0 };
     assert!(World::saves(&upgraded));

@@ -28,7 +28,8 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - Looks to buy, the owner's ask of 2026-12-22, are built: paints, stripes and trailer designs in the garage's paint shop, which everyone sees. "Looks: what was built" below has the rest. Not released yet.
 - The bank buys the pickups' levels, on the key 7: "The bank: what was built". Not released yet.
 - Stats and leaderboards, step 9's panel, on the key 0: "Stats: what was built". Not released yet.
-- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then sound.
+- Sound, with a horn on H: "Sound: what was built". Not released yet, and the owner has not said what they think of the engines.
+- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then the owner's word on the sounds.
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
 ## Game overview
@@ -520,6 +521,19 @@ Built 2026-12-22, the owner's ask and the panel of step 9: distance, earnings, a
 - **Whose it is.** By member, in the save. The counts themselves are v0.3's, so a world made then has its past in them, its bots' too, since that cannot be told apart later.
 - **Tests:** `tests/stats.rs`.
 - **Not done:** players' names, since the engine gives the game none; records by day; and a gamepad way in.
+
+## Sound: what was built
+
+Built 2026-12-22, the owner's ask: engine, horn and cash.
+
+- **What there is.** `assets/sounds.toml` has twelve sounds, all made from numbers. Four last: the small truck's engine, the semi's diesel, tires that slide, and the horn. Eight play once: a bump, a crash, a load going on, a delivery paid, something bought, coins into the bank, a menu's click, and two knocks for what cannot be.
+- **Who hears what.** Each player hears from their own truck. Another's engine is at 0.6 of their own, quieter with distance and silent a screen's width away, on the side it is on. Money and menus are heard by the one whose they are, and a level the bank buys by everyone.
+- **The engine** rises through four gears with the speed and is louder on the gas. The auto-steer taps the throttle many times a second, so the sound follows `Player::pull`, the throttle eased, or it would buzz.
+- **The horn** is the key H, or a gamepad's top button, for as long as it is held, in a menu too. It is an action of the engine's, so a player can put it on another key in Esc.
+- **Online** a sound that lasts is named from the state, so a wrong guess is put right by the next frame. One that plays once has a whole cell for its place and no speed, since a step done again with another number in its event would play it twice. A friend's bump guessed on the wrong frame still can.
+- **Not in `tuning.toml`:** a shared world keeps its tuning, and would keep a mix the owner has corrected since.
+- **Tests:** `tests/sound.rs`. `cargo sim run --mix` writes what a run sounds like: no clipping in a drive with two hits and the horn.
+- **Not done:** music, the traffic's sounds, and cars that heed the horn. The engine sounds are synthetic, and no one has judged them by ear.
 
 ## Later phases
 
