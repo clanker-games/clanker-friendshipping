@@ -1,0 +1,291 @@
+# The numbers a person tunes while watching. `cargo play` applies an edit as
+# soon as the file is saved.
+
+# What the game starts with. In the window: the keys 1 to 4 pick the palette.
+style = "top_down"        # "top_down", the owner's choice, or "flat"
+palette = "desert_noon"   # "desert_noon", "slate_tide", "twilight" or "rose_dawn"
+vehicle = "truck"         # "truck", 60 x 22, or "semi", 112 x 28 with a trailer; the key 5 changes it
+cab = "terracotta"        # the player's cab: "terracotta", "sand", "teal" or "lilac"; the key 6 changes it
+
+# Goods and route colors, the same in every palette: coral, ochre, teal,
+# cornflower, plum, rose.
+goods = ["#e0795d", "#d9a441", "#3e8f8a", "#6a86c2", "#9b6fa6", "#d47a98"]
+
+brake_light = "#ff5a4a"   # the lights at the back of a truck that brakes
+skid = "#2a283838"        # skid marks on the ground, translucent
+
+# How a truck drives. Up is the throttle, Down the brake and then reverse,
+# Left and Right steer, Space or Z the handbrake. Speeds are pixels a second;
+# the truck is 60 pixels long.
+[truck]
+accel = 70.0              # pixels per second squared gained on the throttle, past what the road and the drag take
+ease = 0.9                # the share of max_speed up to which the throttle pushes in full; past it, less and less
+brake = 420.0             # pixels per second squared, braking either way
+reverse_accel = 160.0     # pixels per second squared, in reverse
+max_speed = 350.0         # the fastest forward
+max_reverse = 175.0       # the fastest in reverse
+turn_rate = 1.8           # radians per second at full steer
+turn_speed = 120.0        # the speed at which the steer is full: slower turns less
+pivot = 12.0              # pixels behind the middle the truck turns about; 0 turns on the spot
+grip = 5.0                # sideways speed lost per second: lower slides more
+carry = 0.35              # the share of the speed a turn takes that rolls on forward: higher slows less in a turn
+drag = 0.25               # speed lost per second, as a share
+roll = 24.0               # pixels per second squared lost to the road, so a coasting truck stops
+handbrake_grip = 1.2      # the grip while the handbrake is held
+handbrake = 120.0         # pixels per second squared the handbrake takes off
+bounce = 0.25             # the share of the speed into a wall that comes back out
+scrape = 3.0              # speed along a wall lost per second while scraping it
+bump_speed = 50.0         # speed into a wall that counts as a bump
+skid_speed = 45.0         # sideways speed at which the tires leave marks
+drift_speed = 150.0       # faster than this, a turn held on the throttle comes to a drift
+drift_after = 0.9         # seconds of it before the grip starts to go; a corner takes less, a U-turn more
+drift_grip = 1.6          # the grip left at the end of the drift
+spin_after = 2.0          # seconds of it after which the truck spins out, once round
+spin_rate = 7.0           # radians per second it spins at
+spin_grip = 0.4           # its grip while it spins
+
+# How the semi drives with a trailer on: 112 pixels long, so slower to
+# start and to turn, and it turns about a point between its axles.
+[semi]
+accel = 55.0
+ease = 0.9
+brake = 360.0
+reverse_accel = 130.0
+max_speed = 320.0
+max_reverse = 160.0
+turn_rate = 2.0
+turn_speed = 120.0
+pivot = 12.0
+grip = 6.0
+carry = 0.35
+drag = 0.25
+roll = 24.0
+handbrake_grip = 1.5
+handbrake = 110.0
+bounce = 0.15
+scrape = 3.0
+bump_speed = 50.0
+skid_speed = 45.0
+drift_speed = 145.0
+drift_after = 0.9
+drift_grip = 2.0
+spin_after = 2.2
+spin_rate = 5.0
+spin_grip = 0.4
+
+# How the semi's tractor drives alone, the bobtail, on its way to a pickup:
+# 43 pixels long, quick and tight.
+[bobtail]
+accel = 85.0
+ease = 0.9
+brake = 440.0
+reverse_accel = 170.0
+max_speed = 380.0
+max_reverse = 190.0
+turn_rate = 2.1
+turn_speed = 110.0
+pivot = 14.0
+grip = 5.0
+carry = 0.35
+drag = 0.25
+roll = 24.0
+handbrake_grip = 1.2
+handbrake = 120.0
+bounce = 0.25
+scrape = 3.0
+bump_speed = 50.0
+skid_speed = 45.0
+drift_speed = 150.0
+drift_after = 0.9
+drift_grip = 1.6
+spin_after = 1.9
+spin_rate = 8.0
+spin_grip = 0.4
+
+# A semi's colors that are the same in every palette, from the owner's sprite
+# sheet. The translucent ones are "#rrggbbaa".
+[semi_colors]
+tire = "#2a2833"
+tail_light = "#d9574b"
+marker = "#d9a441"        # the marker lights over the windshield
+seam = "#14121e24"        # the ribs of a box or a container, the fold of a tarp
+corner = "#14121e4d"      # a container's corner castings
+tie = "#ffffff8c"         # the ties over a tarp
+
+# How the auto-steer drives the truck along the GPS's route, by the same
+# buttons a player presses. X turns it on and off; any driving key, off.
+[driver]
+cruise = 300.0            # pixels per second on a straight road
+corner = 90.0             # pixels per second through a turn
+braking = 0.5             # the share of the truck's brake it plans to slow with
+look_ahead = 64.0         # pixels ahead on the route it steers toward, standing still
+look_ahead_time = 0.3     # and seconds of its speed more
+slack = 0.04              # how far off the way the small truck may face, as a sine, before it steers; a longer rig, less
+stuck_speed = 20.0        # slower than this while it means to move...
+stuck_time = 0.5          # ...for this many seconds, it is stuck and backs up
+back_up = 1.5             # the most seconds it backs up for at a time
+back_speed = 55.0        # pixels per second it backs up at
+follow_gap = 16.0         # pixels it keeps between its nose and a car it follows
+
+# The delivery loop. Each pickup has one load waiting at a time, of type A for
+# any drop-off or B for one only. A truck stopped in a pickup's yard with its
+# trailer empty takes the load; stopped in a drop-off's yard that takes it, it
+# delivers it and is paid base x cells of road x pay_a or pay_b x (1 + rarity)
+# x semi_pay for a semi x (1 + neglect), the last for the time the load waited
+# at its pickup.
+[loads]
+restock = 20.0            # seconds before a pickup has a new load after its last is taken
+b_chance = 0.35           # the share of loads that are type B
+rarity = 0.15             # the rarity roll is from 0 up to this
+base = 1.0                # currency for each cell of road from pickup to drop-off
+pay_a = 1.0               # type A's pay, any drop-off
+pay_b = 1.6               # type B's pay, one drop-off
+semi_pay = 1.25           # times the pay for a load a semi delivers
+neglect_after = 60.0      # seconds a load waits at its pickup before its pay starts to rise...
+neglect = 0.1             # ...by this share a minute...
+neglect_max = 1.0         # ...up to this: 1 is twice the pay
+pace = 220.0              # pixels per second along the road the delivery board reckons its times by
+load_speed = 40.0         # pixels per second: slower than this in a yard, a truck loads or unloads
+
+# The garage, which the key 9 opens: what the semi costs, and each level of a
+# part, the first first. A part fits whatever the player drives.
+[garage]
+semi = 2500
+engine = [500, 1200, 2500]  # top speed and pull, and the auto-steer's cruise
+tires = [500, 1200, 2500]   # grip, how long a turn holds before a drift, and the auto-steer's corners
+brakes = [500, 1200, 2500]  # the brake and the handbrake
+better = 0.05               # the share a level adds, so 15% at the third
+
+# The city's cars. They drive round the truck, on the right-hand side of the
+# road, each to a road cell picked at random and then on to the next; they
+# slow for bends, stop for the truck and give way to each other.
+[traffic]
+count = 40                # cars round the truck
+most = 160                # cars in the whole city: 40 each for four players, 20 each for eight
+reach = 22                # cells from the truck they live in; farther and out of view, they go
+cruise = 170.0            # pixels per second on a straight road
+accel = 110.0             # pixels per second squared, speeding up
+brake = 320.0             # pixels per second squared, braking
+lateral = 300.0           # pixels per second squared across the way round a bend: how slow a corner is
+gap = 10.0                # pixels between a car's nose and what is ahead when it stops
+trip_min = 8              # the fewest cells, as the crow flies, a trip goes
+trip_max = 30             # and the most
+
+# A world a few friends share: what is different when more than one plays.
+[world]
+bot_pay = 0.5             # a delivery by the bot of a player who is away pays this share
+bot_sites = 4             # a bot's next pickup is one of this many nearest that have a load
+gift = 100                # money the key 7 pays into the bank at a time
+
+# How the view follows the truck.
+[camera]
+look_ahead = 0.5          # seconds of the truck's velocity the view leads by
+follow = 4.0              # how fast the view catches up, a share of the way per second
+
+# The four palettes of the owner's canvas. A family of buildings is three tones:
+# the lit roof, the south face and the deep west face. `shadow` is translucent,
+# "#rrggbbaa".
+
+[palettes.desert_noon]
+name = "DESERT NOON"
+ground = "#e6d2b8"
+sidewalk = "#f2e6d5"
+curb = "#d3b99b"
+road = "#8a8592"
+lot = "#7a7582"
+lane = "#f4ebdd"
+terracotta = { roof = "#de9a80", face = "#c47e66", deep = "#a6654f" }
+sand = { roof = "#eed2a8", face = "#d8b78a", deep = "#bc9a6f" }
+teal = { roof = "#93b6b2", face = "#729895", deep = "#587d7b" }
+lilac = { roof = "#bcaacb", face = "#9f8db2", deep = "#827198" }
+grass = "#b3bc9c"
+tree = "#8c9c80"
+tree_light = "#a3b293"
+water = "#9dc3c0"
+pickup = "#e0795d"
+dropoff = "#3e8088"
+trailer = "#f7f0e6"
+trailer_shade = "#e4d9cb"
+trailer_deep = "#cbbfaf"
+window = "#f5e6d0"
+ink = "#3b3848"
+ink_text = "#f7f0e6"
+shadow = "#3b384829"
+
+[palettes.slate_tide]
+name = "SLATE TIDE"
+ground = "#ccd8d4"
+sidewalk = "#e9eeec"
+curb = "#b4c4c0"
+road = "#6d7480"
+lot = "#5f6672"
+lane = "#eef2f0"
+terracotta = { roof = "#d69c88", face = "#bb826e", deep = "#9d6a59" }
+sand = { roof = "#e7d4b6", face = "#cfba99", deep = "#b39d7d" }
+teal = { roof = "#82a6ab", face = "#668c92", deep = "#4f7379" }
+lilac = { roof = "#aba8c6", face = "#8f8bad", deep = "#747192" }
+grass = "#a9bfa9"
+tree = "#83a089"
+tree_light = "#9ab59f"
+water = "#8cb7bd"
+pickup = "#da8160"
+dropoff = "#2e6f79"
+trailer = "#f4f6f4"
+trailer_shade = "#dde3e1"
+trailer_deep = "#c2cbc8"
+window = "#eaf0ee"
+ink = "#2c3843"
+ink_text = "#f4f6f4"
+shadow = "#2c384329"
+
+[palettes.twilight]
+name = "TWILIGHT"
+ground = "#4d4968"
+sidewalk = "#5e5a7b"
+curb = "#3f3c5a"
+road = "#2f2d44"
+lot = "#27253a"
+lane = "#e8c597"
+terracotta = { roof = "#c98b7b", face = "#a6705f", deep = "#855a4e" }
+sand = { roof = "#ddbe98", face = "#bc9e7b", deep = "#9a8162" }
+teal = { roof = "#7b98a4", face = "#627e8a", deep = "#4b6571" }
+lilac = { roof = "#9c90ba", face = "#7f739e", deep = "#645983" }
+grass = "#56706f"
+tree = "#415a5a"
+tree_light = "#5b7774"
+water = "#5e7e96"
+pickup = "#f0a27a"
+dropoff = "#8ccfc6"
+trailer = "#ede3da"
+trailer_shade = "#cfc3b8"
+trailer_deep = "#ada196"
+window = "#f2c98a"
+ink = "#f1e7de"
+ink_text = "#2e2c45"
+shadow = "#100e1e52"
+
+[palettes.rose_dawn]
+name = "ROSE DAWN"
+ground = "#edd1c6"
+sidewalk = "#f8eae4"
+curb = "#ddb8aa"
+road = "#978b9c"
+lot = "#85798a"
+lane = "#fff6f0"
+terracotta = { roof = "#e2a28d", face = "#c98670", deep = "#ab6c5a" }
+sand = { roof = "#f2d7b2", face = "#dcbe95", deep = "#c0a179" }
+teal = { roof = "#9ebbb8", face = "#81a19e", deep = "#688785" }
+lilac = { roof = "#c8b4d0", face = "#ac97b6", deep = "#8f7b9a" }
+grass = "#b8c3a4"
+tree = "#95a586"
+tree_light = "#a9b796"
+water = "#a8cec9"
+pickup = "#d8705a"
+dropoff = "#468a8d"
+trailer = "#fff8f3"
+trailer_shade = "#ebddd5"
+trailer_deep = "#d2c1b8"
+window = "#fbede4"
+ink = "#483846"
+ink_text = "#fff8f3"
+shadow = "#48384626"

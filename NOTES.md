@@ -11,7 +11,11 @@ v0.3, dated today, and commits nothing. -->
 
 ## Gameplay
 
+- Looks to buy: 6 in the garage opens the paint shop, with five colors for the cab, five stripes over it and five designs for the trailer. What you mark shows on your truck before you pay, and everyone sees what you wear, on your bot too.
+
 ## Interface
+
+- 6 turns the cab through the colors you bought too.
 
 ## Fixes
 

@@ -6,7 +6,8 @@ mod common;
 
 use engine::prelude::*;
 use friendshipping::city::City;
-use friendshipping::garage::{Garage, Item, LEVELS, Part};
+use friendshipping::garage::{Garage, Item, LEVELS, Page, Part};
+use friendshipping::looks::Paint;
 use friendshipping::goods::{Goods, Haul};
 use friendshipping::palette::{Family, PaletteName};
 use friendshipping::players::Player;
@@ -139,11 +140,11 @@ fn up_down_and_the_digits_move_the_mark_and_do_nothing_else_while_it_is_open() {
     tap(&mut world, NINE);
     assert_eq!(world.seats[0].garage, Some(ENGINE), "the parts, for one who has the semi");
     let mut seen = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..6 {
         tap(&mut world, DOWN);
         seen.extend(world.seats[0].garage);
     }
-    assert_eq!(seen, [TIRES, BRAKES, TRUCK, SEMI, ENGINE]);
+    assert_eq!(seen, [TIRES, BRAKES, Item::Page(Page::Colors), TRUCK, SEMI, ENGINE]);
     tap(&mut world, UP);
     assert_eq!(world.seats[0].garage, Some(SEMI));
     let digits = [
@@ -158,6 +159,7 @@ fn up_down_and_the_digits_move_the_mark_and_do_nothing_else_while_it_is_open() {
         assert_eq!(world.seats[0].garage, Some(item));
     }
     assert_eq!(tap(&mut world, Input { digit_6: true, ..Input::NONE }), []);
+    assert_eq!(world.seats[0].garage, Some(Item::Paint(Paint::Lime)), "the next page, and not the cab");
     assert_eq!((world.players[0].palette, world.players[0].cab), (palette, cab));
     // Up is the menu's, not the throttle.
     for _ in 0..60 {
@@ -391,6 +393,8 @@ fn it_is_drawn_on_the_canvas_with_prices_levels_and_what_is_missing() {
         "$500",
         "BRAKING +15%",
         "FULL",
+        "PAINT SHOP",
+        "6 OR ENTER OPENS",
     ] {
         assert!(shown.contains(&text.to_string()), "{text}: {shown:?}");
     }

@@ -6,8 +6,10 @@ use std::collections::BTreeSet;
 
 use engine::prelude::*;
 use friendshipping::city::{CELL, City};
-use friendshipping::goods::Haul;
 use friendshipping::garage::Garage;
+use friendshipping::goods::Haul;
+use friendshipping::looks::Looks;
+use friendshipping::palette::Family;
 use friendshipping::players::{MEMBERS, SEATS};
 use friendshipping::traffic::CAR_HALF;
 use friendshipping::{Event, Tuning, World};
@@ -15,6 +17,11 @@ use friendshipping::{Event, Tuning, World};
 /// `tuning.toml` as v0.3 had it. A shared world made then keeps this for good,
 /// so every later build has to read it.
 const TUNING_V0_3: &str = include_str!("common/tuning_v0_3.toml");
+const TUNING_V0_4: &str = include_str!("common/tuning_v0_4.toml");
+
+/// A save v0.4 wrote: three members, two with a semi, one with parts, and
+/// $400 in the bank.
+const SAVE_V0_4: &str = include_str!("common/save_v0_4.json");
 
 /// The input of member `member`, holding nothing.
 fn idle(member: u8) -> Input {
@@ -242,7 +249,7 @@ impl Crowd {
             if input.away || !self.rng.chance(0.05) {
                 continue;
             }
-            match self.rng.index(13) {
+            match self.rng.index(14) {
                 0..=3 => input.up = !input.up,
                 4 => input.down = !input.down,
                 5 => input.left = !input.left,
@@ -252,6 +259,7 @@ impl Crowd {
                 9 => input.digit_5 = !input.digit_5,
                 10 => input.digit_7 = !input.digit_7,
                 11 => input.digit_9 = !input.digit_9,
+                12 => input.digit_6 = !input.digit_6,
                 _ => input.start = !input.start,
             }
         }
@@ -261,8 +269,8 @@ impl Crowd {
 
 #[test]
 fn a_crowd_that_comes_and_goes_breaks_nothing_and_runs_the_same_twice() {
-    std::thread::scope(|scope| {
-        for seed in 1..=4 {
+    let looks = std::thread::scope(|scope| {
+        let runs = [1, 2, 3, 4].map(|seed| {
             scope.spawn(move || {
                 let run = |checks: bool| {
                     let mut world = World::new(seed, Tuning::default());
@@ -283,9 +291,12 @@ fn a_crowd_that_comes_and_goes_breaks_nothing_and_runs_the_same_twice() {
                 assert!(once == again, "seed {seed} differs");
                 assert!(once.here().len() > 8, "a crowd: {}", once.here().len());
                 assert!(once.players.iter().any(|player| player.garage != Garage::default()), "someone bought something");
-            });
-        }
+                once.players.iter().any(|player| player.looks != Looks::default())
+            })
+        });
+        runs.map(|run| run.join().expect("a run"))
     });
+    assert!(looks.contains(&true), "and someone a look");
 }
 
 #[test]
@@ -334,8 +345,29 @@ fn a_shared_world_made_in_v0_3_opens_with_its_own_tuning_and_what_came_since() {
     };
     assert_eq!(added(&old), added(&new));
     assert!(added(&old).iter().all(|&number| number > 0.0));
+    assert_eq!(old.looks, new.looks);
 
     let mut world = World::new(1, old);
+    for _ in 0..600 {
+        world.step_players(&seated(&[1, 2]), &mut Vec::new());
+        world.check_invariants().expect("a sound world");
+    }
+}
+
+#[test]
+fn a_world_of_v0_4_opens_with_everything_everyone_had() {
+    let old: Tuning = parse_tuning(TUNING_V0_4).expect("v0.4's tuning");
+    assert_eq!(old.looks, Tuning::default().looks);
+    let save = read_save::<World>(SAVE_V0_4).expect("a save");
+    let mut world = load_save::<World>(1, old, &save).expect("it loads");
+    world.check_invariants().expect("a sound world");
+    let had: Vec<(u32, u32, Family)> = world.players[..3].iter().map(|player| (player.haul.money, player.given, player.cab)).collect();
+    assert_eq!(had, [(4200, 200, Family::Terracotta), (300, 200, Family::Lilac), (131, 0, Family::Teal)]);
+    assert_eq!(world.bank, 400);
+    let parts = Garage { semi: true, engine: 2, tires: 1, brakes: 0 };
+    assert_eq!(world.players[0].garage, parts);
+    // And nothing of what came since.
+    assert!(world.players.iter().all(|player| player.looks == Looks::default()));
     for _ in 0..600 {
         world.step_players(&seated(&[1, 2]), &mut Vec::new());
         world.check_invariants().expect("a sound world");

@@ -156,6 +156,27 @@ tires = [500, 1200, 2500]   # grip, how long a turn holds before a drift, and th
 brakes = [500, 1200, 2500]  # the brake and the handbrake
 better = 0.05               # the share a level adds, so 15% at the third
 
+# Looks, on the garage's pages. A paint is three tones, the same in every
+# palette and far from every goods color: the cab's roof, a semi's sleeper and
+# its fenders. A stripe and a trailer design have a price alone; their shapes
+# are in src/looks.rs, and a trailer design takes the cab's color.
+[looks]
+lime = { price = 1000, roof = "#bfdc4e", face = "#9dba3a", deep = "#7c952b" }
+green = { price = 1500, roof = "#5cb85f", face = "#47994b", deep = "#37793b" }
+cherry = { price = 3000, roof = "#b32f3c", face = "#92242f", deep = "#701a24" }
+black = { price = 6000, roof = "#55525f", face = "#413e4a", deep = "#2e2c36" }
+gold = { price = 15000, roof = "#ffd83a", face = "#eac22e", deep = "#b58f1c" }
+center = 1000
+twin = 1500
+sides = 2000
+bands = 3000
+checker = 7000
+nose = 1500
+tail = 2000
+rails = 3000
+dashes = 5000
+frame = 9000
+
 # The city's cars. They drive round the truck, on the right-hand side of the
 # road, each to a road cell picked at random and then on to the next; they
 # slow for bends, stop for the truck and give way to each other.

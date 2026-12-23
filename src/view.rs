@@ -190,9 +190,13 @@ impl World {
                     look.car(d, car.pos, car.heading, car.family, car.id);
                 }
                 Standing::Truck(at) => {
-                    let Player { truck, cab, haul, .. } = &self.players[at];
+                    let Player { truck, haul, .. } = &self.players[at];
+                    // What is marked in the garage shows on their own truck,
+                    // on their own screen.
+                    let trying = self.seats[eyes.seat].garage.filter(|_| at == me);
+                    let livery = self.livery(at, look, trying);
                     let load = haul.cargo.map(|load| (goods::freight(&load), goods::load_color(look, &load)));
-                    look.rig(d, truck.rig, truck.pos, truck.heading, *cab, load, at as u32);
+                    look.rig(d, truck.rig, truck.pos, truck.heading, &livery, load, at as u32);
                     if self.braking(at) {
                         self.draw_brake_lights(d, at);
                     }
@@ -304,16 +308,18 @@ impl World {
         let bottom = height - HUD_MARGIN - label_height(SPEED_SCALE);
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
         // The bank is for a world with more than one in it.
-        let keys = if shared {
-            "Z BRAKE X AUTO ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE"
+        let (driving, screens) = if shared {
+            ("Z BRAKE X AUTO", "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE")
         } else {
-            "ARROWS Z BRAKE X AUTO ENTER LOADS 1-6 LOOKS 8 MAP 9 GARAGE"
+            ("ARROWS Z BRAKE X AUTO", "ENTER LOADS 1-6 LOOKS 8 MAP 9 GARAGE")
         };
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),
             height - HUD_MARGIN - label_height(HUD_SCALE),
         );
-        label(d, keys_at, keys, HUD_SCALE, ink, paper, 4);
+        label(d, keys_at, screens, HUD_SCALE, ink, paper, 4);
+        let above = vec2(keys_at.x, keys_at.y - label_height(HUD_SCALE) - 8.0);
+        label(d, above, driving, HUD_SCALE, ink, paper, 16);
     }
 }
 
@@ -366,7 +372,7 @@ impl World {
                 continue;
             }
             let dot = chart.pinned(player.truck.pos);
-            let color = if self.seat_of(at).is_none() { p.ink_text } else { p.tones(player.cab).roof };
+            let color = if self.seat_of(at).is_none() { p.ink_text } else { self.livery(at, &eyes.look, None).tones.roof };
             d.ellipse(dot, 3.5, 3.5, p.ink).tag("minimap", 9);
             d.ellipse(dot, 2.0, 2.0, color).tag("minimap", 9);
         }

@@ -25,7 +25,8 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - Step 7, the neglect bonus and the delivery board, is built, 2026-12-22: a load's pay rises while it waits, up to twice, and Enter opens a board of the loads, or with one on the truck the drop-offs, with pay, cells and time, where the GPS's next site is picked. "Step 7: what was built" below has the rest. Released in v0.4. Not all of the step's "done when" holds: a third of the routes are still under its 1 to 2 minutes, in the larger city too.
 - The garage, the owner's ask of 2026-12-22 and the first thing money buys, is built, 2026-12-22: the key 9 opens it, and it sells the semi and three levels each of engine, tires and brakes. "The garage: what was built" below has the rest. Released in v0.4. The prices are first guesses and wait on the owner.
 - The auto-steer backs up longer each time it has to in the same place, 2026-12-22: with better parts it could stay for good on the line between two cells outside RF 6. Of 60 deliveries at each drop-off, none stays now, at any level. A loaded semi parked off the road in a gap it only just fits, its way behind it, can still back into the same wall for good: 9 of 1200 such starts, none seen in play.
-- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then more to buy, looks first, as the design has it, and something for the bank to buy; then step 9's stats panel.
+- Looks to buy, the owner's ask of 2026-12-22, are built: paints, stripes and trailer designs in the garage's paint shop, which everyone sees. "Looks: what was built" below has the rest. Not released yet.
+- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then something for the bank to buy, step 9's stats panel, and sound.
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
 ## Game overview
@@ -96,7 +97,7 @@ reward = base × L × m_type × (1 + r) × (1 + n) × m_driver
 
 Currency has two jobs: personal cosmetics for trucks and trailers, and a shared bank all players pay into to unlock new cities.
 
-- **Cosmetics.** Currency buys visual upgrades for the player's truck and trailer. Not built yet.
+- **Cosmetics.** Currency buys visual upgrades for the player's truck and trailer: "Looks: what was built" below.
 - **Vehicles and parts.** Currency buys the semi and better parts too, since 2026-12-22: see "The garage: what was built".
 - **Currency cap.** Each player's bank account has a maximum balance.
 - **Shared bank.** Players contribute currency to a pool that buys new cities to deliver to.
@@ -483,6 +484,17 @@ Built 2026-12-22. The design had money buy looks and cities only; the owner aske
 - **Whose it is.** What is bought is the member's, `Player::garage`: a save has it, and their bot drives with it. A game played alone is saved after each purchase. Who was in a world before the garage keeps the semi; who joins one later buys it.
 - **Tests:** `tests/garage.rs`: buying, too little money, the levels and prices, the keys, what each part does to the driving, an old save, a member's own money, and the drawing. `tests/autosteer.rs` drives every route with every part at its last level, and the crowd of `tests/players.rs` and the eight clients of `tests/rollback.rs` buy as well. `cargo sim fuzz` found nothing in 120 runs of a minute, 40 of them with $20,000 to spend, nor in 32 more of half a minute with it, of which 7 bought a part.
 - **Not done:** the owner has not tuned the prices. A gamepad cannot open the garage. Nothing shows on a truck that it has better parts.
+
+## Looks: what was built
+
+Built 2026-12-22, the owner's ask: more cab colors, stripes and trailer designs, seen on each other's trucks, so that money still matters once the upgrades are bought.
+
+- **What there is.** Five paints from $1,000 to $15,000, five stripes over the cab from $1,000 to $7,000, and five designs on the trailer from $1,500 to $9,000: $61,500 in all, beside $15,100 for the semi and every part. The first is three or four loads away and all of them about 160. The four free cab colors stay. What is bought is theirs for good and swaps for nothing.
+- **Where.** The garage's sixth row, PAINT SHOP, or the key 6 there, opens three pages, one after the other. What is marked shows on the player's own truck, and on a card over the panel at twice its size, since the panel can cover the truck on the road and an empty semi has no trailer. No one else sees it until it is bought.
+- **The load stays readable.** A design keeps to the trailer's edges and ends, and takes the cab's color, so five paints and five designs make many trucks with no color picker. At least 70% of a load's color shows on every freight, and all of the small truck's stripe. The paints are the same in every palette and farther from every goods color than two goods are from each other.
+- **Whose it is.** `Player::looks`, kept in the save, and their bot drives in it. A save of v0.4 has none and reads as nothing bought. A shared world made before has no `[looks]` and takes each build's.
+- **Tests:** `tests/looks.rs`, and `tests/players.rs` opens a save and a tuning v0.4 wrote.
+- **Not done:** the owner has not tuned the prices. A free teal or lilac cab's design nearly disappears on a container of a like color.
 
 ## Later phases
 

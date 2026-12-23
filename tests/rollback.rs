@@ -36,6 +36,9 @@ fn held(seat: u32, frame: u64) -> Input {
             ..Input::NONE
         };
     }
+    // The first two visits to the garage buy the semi and an engine, and the
+    // later ones a look from its second page.
+    let looks = frame / 211 >= 2 && frame % 211 == own + 2;
     let leg = (frame / (17 + own * 3)) % 4;
     Input {
         up: leg != 3,
@@ -44,6 +47,7 @@ fn held(seat: u32, frame: u64) -> Input {
         right: leg == 2,
         a: frame % 90 < 12,
         digit_5: frame % 131 == own,
+        digit_6: looks,
         // Opens the garage, buys what is marked, and closes it.
         digit_9: frame % 211 == own || frame % 211 == own + 9,
         start: frame % 211 == own + 5,
@@ -118,6 +122,7 @@ fn played(end: u64) -> Vec<Client> {
     let mut tuning = Tuning::default();
     tuning.garage.semi = 0;
     tuning.garage.engine = [0; 3];
+    tuning.looks.lime.price = 0;
     let hub = PacketHub::new(SEATS as u32, 11, (2, 6), 100);
     let mut clients: Vec<Client> = (0..SEATS as u32).map(|seat| Client::new(&hub, seat, &tuning)).collect();
     for _ in 0..end * 4 {

@@ -20,6 +20,7 @@ use crate::city::{CELL, SiteId, SiteKind};
 use crate::driver::Driver;
 use crate::garage::{Garage, Item};
 use crate::goods::{Haul, Paid};
+use crate::looks::Looks;
 use crate::palette::{Family, PaletteName};
 use crate::traffic::Watch;
 use crate::truck::{Rig, Skids, Truck, Vehicle};
@@ -59,6 +60,8 @@ pub struct Player {
     pub haul: Haul,
     /// The vehicles and parts they bought.
     pub garage: Garage,
+    /// The looks they bought and wear.
+    pub looks: Looks,
     /// What they paid into the bank.
     pub given: u32,
     /// The site the GPS shows the way to, if any, picked on the delivery board.
@@ -90,6 +93,9 @@ pub struct KeptPlayer {
     /// Saves of v0.3 have none.
     #[serde(default = "Garage::before")]
     garage: Garage,
+    /// Saves of v0.4 have none.
+    #[serde(default)]
+    looks: Looks,
     given: u32,
     target: Option<SiteId>,
     distance: f64,
@@ -110,6 +116,7 @@ impl Player {
                 semi: tuning.vehicle == Vehicle::Semi,
                 ..Garage::default()
             },
+            looks: Looks::default(),
             given: 0,
             target,
             distance: 0.0,
@@ -130,6 +137,7 @@ impl Player {
             palette: self.palette,
             haul: self.haul,
             garage: self.garage,
+            looks: self.looks,
             given: self.given,
             target: self.target,
             distance: self.distance,
@@ -147,6 +155,7 @@ impl Player {
         if kept.seen {
             self.garage = kept.garage;
         }
+        self.looks = kept.looks;
         self.given = kept.given;
         self.target = kept.target;
         self.distance = kept.distance;

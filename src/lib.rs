@@ -47,6 +47,7 @@ pub mod driver;
 pub mod garage;
 pub mod goods;
 pub mod look;
+pub mod looks;
 pub mod minimap;
 pub mod palette;
 pub mod panel;
@@ -67,6 +68,7 @@ use driver::DriverTuning;
 use garage::{GarageTuning, Item, Part};
 use goods::{Goods, GoodsKind, Handled, Load, LoadTuning, Paid};
 use look::{SemiColors, Style};
+use looks::LooksTuning;
 use palette::{Family, PaletteName, Palettes};
 use players::{KeptPlayer, MEMBERS, Player, SEATS, Seat, WorldTuning};
 use route::Route;
@@ -117,6 +119,8 @@ pub struct Tuning {
     pub loads: LoadTuning,
     #[serde(default = "added_garage")]
     pub garage: GarageTuning,
+    #[serde(default = "added_looks")]
+    pub looks: LooksTuning,
     pub traffic: TrafficTuning,
     pub world: WorldTuning,
     pub camera: CameraTuning,
@@ -130,6 +134,7 @@ pub struct Tuning {
 pub(crate) struct Added {
     pub(crate) loads: goods::AddedLoads,
     garage: GarageTuning,
+    looks: LooksTuning,
 }
 
 impl Added {
@@ -144,6 +149,10 @@ impl Added {
 
 fn added_garage() -> GarageTuning {
     Added::read().garage
+}
+
+fn added_looks() -> LooksTuning {
+    Added::read().looks
 }
 
 /// How the view follows the truck, the `[camera]` table of `tuning.toml`.
@@ -196,6 +205,8 @@ pub enum Event {
     VehicleChanged { member: u8, vehicle: Vehicle },
     /// The player's cab is in this family's color now.
     CabChanged { member: u8, cab: Family },
+    /// The player put on a look that is theirs, or took it off.
+    LookChanged { member: u8, item: Item, on: bool },
     /// The GPS shows the way to this site now, or to none.
     TargetChanged { member: u8, target: Option<SiteId> },
     /// The auto-steer took the wheel, or gave it back.
@@ -556,9 +567,7 @@ impl World {
             }
         }
         if pressed.digit(6) {
-            let cab = self.players[at].cab.next();
-            self.players[at].cab = cab;
-            events.push(Event::CabChanged { member, cab });
+            self.next_cab(at, events);
         }
     }
 
@@ -737,6 +746,7 @@ impl Game for World {
             }
             if self.tuning.cab != was.cab {
                 self.players[at].cab = self.tuning.cab;
+                self.players[at].looks.paint = None;
             }
             if self.tuning.vehicle != was.vehicle {
                 let vehicle = self.tuning.vehicle;
@@ -842,6 +852,7 @@ impl Game for World {
             goals.reach("first_pickup", player.haul.pickups > 0);
             goals.reach("first_delivery", player.haul.deliveries > 0);
             goals.reach("first_part", player.garage.engine + player.garage.tires + player.garage.brakes > 0);
+            goals.reach("first_look", player.looks.paints | player.looks.stripes | player.looks.trims != 0);
         }
     }
 }
@@ -889,6 +900,9 @@ impl World {
         let levels = [Part::Engine, Part::Tires, Part::Brakes].map(|part| player.garage.level(part));
         if levels.iter().any(|&level| usize::from(level) > garage::LEVELS) {
             return Err(format!("the parts of member {member} are of levels {levels:?}, past the most, {}", garage::LEVELS));
+        }
+        if let Err(error) = player.looks.check() {
+            return Err(format!("member {member} {error}"));
         }
         if let Some(target) = player.target
             && self.city.site(target).is_none()

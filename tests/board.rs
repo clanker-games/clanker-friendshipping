@@ -251,7 +251,7 @@ fn the_board_says_what_its_rows_hold() {
     // The marked row has a bar behind it, and the keys and the speed give way.
     let bars = |id| (drawn(&world).tagged("board")).filter(|command| command.tag.is_some_and(|tag| tag.id == id)).count();
     assert_eq!(bars(2), bars(1) + 1);
-    assert!(drawn(&world).tagged("hud").all(|command| command.tag.is_some_and(|tag| tag.id != 2 && tag.id != 4)));
+    assert!(drawn(&world).tagged("hud").all(|command| command.tag.is_some_and(|tag| ![2, 4, 16].contains(&tag.id))));
 
     world.goods.docks[1].load = None;
     world.goods.docks[1].restock = 90;

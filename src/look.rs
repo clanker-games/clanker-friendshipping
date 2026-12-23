@@ -11,7 +11,8 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::palette::{Family, Palette};
+use crate::looks::{Stripe, Trim};
+use crate::palette::{Family, Palette, Tones};
 use crate::truck::Rig;
 
 /// Which of the two styles is on screen.
@@ -109,6 +110,18 @@ impl Freight {
     pub const ALL: [Freight; 5] = [Freight::Box, Freight::Container, Freight::Lumber, Freight::Tarp, Freight::Tanker];
 }
 
+/// What a truck wears, in the colors it is drawn in: [`Look::plain`] of one
+/// with nothing bought, `World::livery` of a player's.
+#[derive(Clone, Copy, Debug)]
+pub struct Livery {
+    /// The cab's.
+    pub tones: Tones,
+    /// The windshield's.
+    pub glass: Color,
+    pub stripe: Option<(Stripe, Color)>,
+    pub trim: Option<(Trim, Color)>,
+}
+
 /// The colors of a semi that are the same in every palette, the
 /// `[semi_colors]` table of `tuning.toml`. The translucent ones are
 /// `#rrggbbaa`.
@@ -143,6 +156,13 @@ pub fn grow(rect: Rect, by: f32) -> Rect {
         rect.w + by * 2.0,
         rect.h + by * 2.0,
     )
+}
+
+/// What `a` and `b` have in common, if they do.
+fn common(a: Rect, b: Rect) -> Option<Rect> {
+    let (left, top) = (a.x.max(b.x), a.y.max(b.y));
+    let (right, bottom) = ((a.x + a.w).min(b.x + b.w), (a.y + a.h).min(b.y + b.h));
+    (left < right && top < bottom).then(|| Rect::new(left, top, right - left, bottom - top))
 }
 
 /// The color `share` of the way from `a` to `b`, opaque.
@@ -500,12 +520,30 @@ impl Look<'_> {
         d: &mut DrawList,
         pos: Vec2,
         heading: f32,
-        cab: Family,
+        livery: &Livery,
         stripe: Option<Color>,
         id: u32,
     ) {
         let p = self.palette;
-        let cab = p.tones(cab).roof;
+        let cab = livery.tones.roof;
+        let trim = |part: &mut dyn FnMut(Vec2, Rect, f32, Color)| {
+            if let Some((trim, color)) = livery.trim {
+                let (rects, radius) = trim.on_truck();
+                for rect in rects {
+                    part(pos, rect, radius, color);
+                }
+                if trim == Trim::Frame {
+                    part(pos, Trim::INSIDE, 1.5, p.trailer);
+                }
+            }
+        };
+        let stripes = |part: &mut dyn FnMut(Vec2, Rect, f32, Color), cab: Rect| {
+            if let Some((stripe, color)) = livery.stripe {
+                for rect in stripe.on_truck().into_iter().filter_map(|rect| common(rect, cab)) {
+                    part(pos, rect, 0.0, color);
+                }
+            }
+        };
         let mut part = |at: Vec2, rect: Rect, radius: f32, color: Color| {
             d.polygon(&round_box(at, heading, rect, radius), color)
                 .tag("truck", id);
@@ -513,10 +551,12 @@ impl Look<'_> {
         match self.style {
             Style::Flat => {
                 part(pos, Rect::new(-30.0, -11.0, 42.0, 22.0), 5.0, p.trailer);
+                trim(&mut part);
                 if let Some(stripe) = stripe {
                     part(pos, Rect::new(-24.0, -3.0, 28.0, 6.0), 3.0, stripe);
                 }
                 part(pos, Rect::new(15.0, -10.0, 15.0, 20.0), 5.0, cab);
+                stripes(&mut part, Rect::new(15.5, -10.0, 14.0, 20.0));
             }
             Style::TopDown => {
                 let whole = Rect::new(
@@ -527,26 +567,37 @@ impl Look<'_> {
                 );
                 part(pos + vec2(-4.0, 5.0), whole, 4.0, p.shadow);
                 part(pos, Rect::new(-30.0, -11.0, 41.0, 22.0), 3.0, p.trailer);
+                trim(&mut part);
                 if let Some(stripe) = stripe {
                     part(pos, Rect::new(-25.0, -3.0, 29.0, 6.0), 2.0, stripe);
                 }
                 part(pos, Rect::new(13.0, -10.0, 17.0, 20.0), 4.0, cab);
-                part(pos, Rect::new(23.5, -7.0, 3.5, 14.0), 1.0, p.ink);
+                stripes(&mut part, Rect::new(13.0, -10.0, 17.0, 20.0));
+                part(pos, Rect::new(23.5, -7.0, 3.5, 14.0), 1.0, livery.glass);
             }
         }
     }
 }
 
 impl Look<'_> {
-    /// A truck of any rig, its middle on `pos`, its cab in `cab`'s tones, and
-    /// its load's freight and color, if it has one: the small truck takes the
+    /// What a truck wears with nothing bought: a cab in `cab`'s tones.
+    pub fn plain(&self, cab: Family) -> Livery {
+        Livery {
+            tones: self.palette.tones(cab),
+            glass: self.palette.ink,
+            stripe: None,
+            trim: None,
+        }
+    }
+
+    /// A truck of any rig, its middle on `pos`, wearing `livery`, and its load's freight and color, if it has one: the small truck takes the
     /// color alone, as a stripe, and a bobtail has no load to show.
     #[allow(clippy::too_many_arguments)]
-    pub fn rig(&self, d: &mut DrawList, rig: Rig, pos: Vec2, heading: f32, cab: Family, load: Option<(Freight, Color)>, id: u32) {
+    pub fn rig(&self, d: &mut DrawList, rig: Rig, pos: Vec2, heading: f32, livery: &Livery, load: Option<(Freight, Color)>, id: u32) {
         match rig {
-            Rig::Truck => self.truck(d, pos, heading, cab, load.map(|(_, color)| color), id),
-            Rig::Semi => self.semi(d, pos, heading, cab, load, id),
-            Rig::Bobtail => self.semi(d, pos, heading, cab, None, id),
+            Rig::Truck => self.truck(d, pos, heading, livery, load.map(|(_, color)| color), id),
+            Rig::Semi => self.semi(d, pos, heading, livery, load, id),
+            Rig::Bobtail => self.semi(d, pos, heading, livery, None, id),
         }
     }
 
@@ -554,10 +605,10 @@ impl Look<'_> {
     /// of that freight, its middle on `pos`; without, the bobtail, the tractor
     /// alone, its own middle on `pos`. Pure top-down: the roofs, the tires
     /// under them, and in the top-down style a shadow on the ground.
-    pub fn semi(&self, d: &mut DrawList, pos: Vec2, heading: f32, cab: Family, load: Option<(Freight, Color)>, id: u32) {
+    pub fn semi(&self, d: &mut DrawList, pos: Vec2, heading: f32, livery: &Livery, load: Option<(Freight, Color)>, id: u32) {
         let p = self.palette;
         let c = self.semi;
-        let tones = p.tones(cab);
+        let tones = livery.tones;
         // The sheet's numbers are from the semi's middle: the bobtail's is
         // ahead of that.
         let middle = match load {
@@ -591,6 +642,11 @@ impl Look<'_> {
             }
             part(13.0, -6.0, 22.0, 12.0, 1.0, c.tire);
             self.freight(&mut part, freight, color);
+            if let Some((trim, color)) = livery.trim {
+                for Rect { x, y, w, h } in trim.on_semi(freight) {
+                    part(x, y, w, h, 0.0, color);
+                }
+            }
             if freight != Freight::Tanker {
                 part(-56.0, -13.5, 1.4, 3.0, 0.3, c.tail_light);
                 part(-56.0, 10.5, 1.4, 3.0, 0.3, c.tail_light);
@@ -603,11 +659,21 @@ impl Look<'_> {
         // hood, fenders, mirrors, steps and headlights.
         part(33.0, -12.0, 9.0, 24.0, 1.0, tones.face);
         part(42.0, -12.0, 8.0, 24.0, 1.0, tones.roof);
+        if let Some((stripe, color)) = livery.stripe {
+            for Rect { x, y, w, h } in stripe.on_semi() {
+                part(x, y, w, h, 0.0, color);
+            }
+        }
         for y in [-5.5, -0.9, 3.7] {
             part(48.4, y, 1.0, 1.8, 0.0, c.marker);
         }
-        part(50.0, -10.5, 2.4, 21.0, 0.6, p.ink);
+        part(50.0, -10.5, 2.4, 21.0, 0.6, livery.glass);
         part(52.4, -9.5, 3.6, 19.0, 1.0, tones.roof);
+        if let Some((stripe, color)) = livery.stripe {
+            for Rect { x, y, w, h } in stripe.on_hood() {
+                part(x, y, w, h, 0.0, color);
+            }
+        }
         part(51.0, -12.0, 5.0, 2.5, 0.6, tones.deep);
         part(51.0, 9.5, 5.0, 2.5, 0.6, tones.deep);
         part(40.5, -13.8, 2.4, 2.4, 0.4, c.tire);
