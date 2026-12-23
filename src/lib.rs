@@ -669,6 +669,7 @@ impl World {
 impl Game for World {
     const NAME: &'static str = "friendshipping";
     const TITLE: &'static str = "FriendShipping IO";
+    const ICON: Option<&'static [u8]> = Some(include_bytes!("../icon.png"));
 
     const CANVAS_SIZE: (u32, u32) = CANVAS_SIZE;
     /// The digit keys pick the palette, so `b` is free for the auto-steer.
