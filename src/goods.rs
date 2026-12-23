@@ -15,6 +15,7 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::Added;
 use crate::city::{City, SiteId, SiteKind};
 use crate::look::{Freight, Look, grow, shift};
 use crate::palette::Family;
@@ -36,18 +37,53 @@ pub struct LoadTuning {
     pub pay_a: f32,
     pub pay_b: f32,
     /// How many times the pay a semi is paid for a load.
+    #[serde(default = "added_semi_pay")]
     pub semi_pay: f32,
     /// The neglect bonus, `n`: a load that has waited `neglect_after` seconds
     /// at its pickup gains this much a minute, up to `neglect_max`.
+    #[serde(default = "added_neglect_after")]
     pub neglect_after: f32,
+    #[serde(default = "added_neglect")]
     pub neglect: f32,
+    #[serde(default = "added_neglect_max")]
     pub neglect_max: f32,
     /// How many pixels a second along the road the delivery board reckons its
     /// times by.
+    #[serde(default = "added_pace")]
     pub pace: f32,
     /// Slower than this many pixels a second in a yard, a truck loads or
     /// unloads. Set it high and a truck loads as it drives through.
     pub load_speed: f32,
+}
+
+/// The numbers of `[loads]` that v0.3's tuning had not: see [`Added`].
+#[derive(Deserialize)]
+pub(crate) struct AddedLoads {
+    semi_pay: f32,
+    neglect_after: f32,
+    neglect: f32,
+    neglect_max: f32,
+    pace: f32,
+}
+
+fn added_semi_pay() -> f32 {
+    Added::read().loads.semi_pay
+}
+
+fn added_neglect_after() -> f32 {
+    Added::read().loads.neglect_after
+}
+
+fn added_neglect() -> f32 {
+    Added::read().loads.neglect
+}
+
+fn added_neglect_max() -> f32 {
+    Added::read().loads.neglect_max
+}
+
+fn added_pace() -> f32 {
+    Added::read().loads.pace
 }
 
 /// A load's type.

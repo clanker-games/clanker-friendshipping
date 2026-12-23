@@ -286,6 +286,8 @@ impl World {
                     "DRIVING"
                 } else if player.truck.speed() >= self.tuning.loads.load_speed {
                     "YOURS - STOP TO CHANGE"
+                } else if !self.has_room(&self.in_vehicle(at, vehicle)) {
+                    "YOURS - NO ROOM HERE"
                 } else {
                     "YOURS - ENTER TO DRIVE"
                 };

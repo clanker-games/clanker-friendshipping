@@ -8,6 +8,7 @@ mod common;
 
 use engine::prelude::*;
 use friendshipping::city::{CELL, City, SiteId};
+use friendshipping::garage::Item;
 use friendshipping::goods::{self, GoodsKind, Load};
 use friendshipping::look::{Freight, Style};
 use friendshipping::palette::Family;
@@ -180,6 +181,11 @@ fn a_semi_with_no_room_behind_it_for_its_trailer_is_not_taken() {
     assert!(!world.has_room(&world.players[0].truck.rigged(Rig::Semi)));
     assert!(!world.switch_vehicle(0, Vehicle::Semi));
     assert_eq!(world.players[0].truck.rig, Rig::Truck);
+    // The garage says why.
+    world.seats[0].garage = Some(Item::Vehicle(Vehicle::Semi));
+    let list = drawn(&world);
+    let says = |wanted: &str| list.tagged("garage").any(|command| matches!(&command.op, Op::Text { text, .. } if text == wanted));
+    assert!(says("YOURS - NO ROOM HERE"));
     // Facing east, the trailer reaches back over the road, which has room.
     park(&mut world, DF1, 0.0);
     assert!(world.switch_vehicle(0, Vehicle::Semi));

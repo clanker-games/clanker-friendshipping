@@ -18,6 +18,8 @@ Until 2026-12-22 the world was one SpacetimeDB database that a module of the gam
 
 `World::save` is the members, the docks with their loads, and the bank, about 6 KB with one member. The cars are not in it: they fill in as a world opens, as do the seats and the skid marks. `Play alone` saves too, after each delivery and with `Save` in its menu.
 
+**A world keeps the tuning it was made with**, for good: the hub gives that to every later session, and a build that cannot read it cannot open the world. So a number added to `tuning.toml` after v0.3 gets a default in `Added`, `src/lib.rs`, which reads it from `tuning.toml`, and no number is taken away or renamed. `tests/players.rs` reads v0.3's own `tuning.toml`, `tests/common/tuning_v0_3.toml`, and fails when one is forgotten. An old world plays with its own numbers and the new ones beside them.
+
 ## Trying it
 
 - `cargo sim run --input "#1 b:1 wait:600 | #2 up:300 away:300"`: two members in one world, a track a seat, `#N` the member. `--seat 1` draws the second's screen.

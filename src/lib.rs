@@ -89,6 +89,10 @@ const NEAR: f32 = city::CELL;
 ///
 /// `tuning.toml` is the only place the values live. It is embedded here as the
 /// default, `play` watches it on disk, and `sim` replaces or overrides it per run.
+///
+/// A shared world keeps the tuning it was made with for good, and each session
+/// of it reads that. So a field newer than v0.3, the first release with such
+/// worlds, has a default, [`Added`], and none is taken away or renamed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tuning {
@@ -111,11 +115,35 @@ pub struct Tuning {
     pub semi_colors: SemiColors,
     pub driver: DriverTuning,
     pub loads: LoadTuning,
+    #[serde(default = "added_garage")]
     pub garage: GarageTuning,
     pub traffic: TrafficTuning,
     pub world: WorldTuning,
     pub camera: CameraTuning,
     pub palettes: Palettes,
+}
+
+/// What the tuning has that v0.3's had not, as `tuning.toml` gives it, for a
+/// shared world made before it. No field here has a default of its own, or
+/// a `tuning.toml` without it would be read for its own default.
+#[derive(Deserialize)]
+pub(crate) struct Added {
+    pub(crate) loads: goods::AddedLoads,
+    garage: GarageTuning,
+}
+
+impl Added {
+    /// Panics if `tuning.toml` lacks one of them, as [`Tuning::default`] does.
+    pub(crate) fn read() -> Added {
+        match parse_tuning(include_str!("../tuning.toml")) {
+            Ok(added) => added,
+            Err(error) => panic!("tuning.toml: {error}"),
+        }
+    }
+}
+
+fn added_garage() -> GarageTuning {
+    Added::read().garage
 }
 
 /// How the view follows the truck, the `[camera]` table of `tuning.toml`.
@@ -424,15 +452,22 @@ impl World {
         }
     }
 
+    /// The truck of player `at` as it would stand here in `vehicle`, with the
+    /// load it has.
+    pub fn in_vehicle(&self, at: usize, vehicle: Vehicle) -> Truck {
+        let player = &self.players[at];
+        player.truck.rigged(Rig::of(vehicle, player.haul.cargo.is_some()))
+    }
+
     /// Changes the vehicle of player `at`, if their truck is slower than it
     /// loads at and the new one has room where it stands, its nose where the
     /// old one's was. Says whether it changed.
     pub fn switch_vehicle(&mut self, at: usize, vehicle: Vehicle) -> bool {
-        let player = &self.players[at];
-        if vehicle == player.truck.rig.vehicle() || player.truck.speed() >= self.tuning.loads.load_speed {
+        let truck = &self.players[at].truck;
+        if vehicle == truck.rig.vehicle() || truck.speed() >= self.tuning.loads.load_speed {
             return false;
         }
-        let truck = player.truck.rigged(Rig::of(vehicle, player.haul.cargo.is_some()));
+        let truck = self.in_vehicle(at, vehicle);
         if !self.has_room(&truck) {
             return false;
         }

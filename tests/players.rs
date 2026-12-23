@@ -12,6 +12,10 @@ use friendshipping::players::{MEMBERS, SEATS};
 use friendshipping::traffic::CAR_HALF;
 use friendshipping::{Event, Tuning, World};
 
+/// `tuning.toml` as v0.3 had it. A shared world made then keeps this for good,
+/// so every later build has to read it.
+const TUNING_V0_3: &str = include_str!("common/tuning_v0_3.toml");
+
 /// The input of member `member`, holding nothing.
 fn idle(member: u8) -> Input {
     Input { member, ..Input::NONE }
@@ -316,4 +320,24 @@ fn a_save_that_is_not_the_game_s_is_an_error() {
     let city = City::load();
     assert!(!city.sites.is_empty());
     assert!(World::load(1, Tuning::default(), &Save::of(&"no world")).is_err());
+}
+
+#[test]
+fn a_shared_world_made_in_v0_3_opens_with_its_own_tuning_and_what_came_since() {
+    let old: Tuning = parse_tuning(TUNING_V0_3).expect("v0.3's tuning");
+    let new = Tuning::default();
+    // What v0.3 had not is as `tuning.toml` has it, and never a zero.
+    assert_eq!(old.garage, new.garage);
+    let added = |tuning: &Tuning| {
+        let loads = &tuning.loads;
+        [loads.semi_pay, loads.neglect_after, loads.neglect, loads.neglect_max, loads.pace]
+    };
+    assert_eq!(added(&old), added(&new));
+    assert!(added(&old).iter().all(|&number| number > 0.0));
+
+    let mut world = World::new(1, old);
+    for _ in 0..600 {
+        world.step_players(&seated(&[1, 2]), &mut Vec::new());
+        world.check_invariants().expect("a sound world");
+    }
 }
