@@ -10,7 +10,7 @@
 //! Up is the throttle, Down the brake and then reverse, Left and Right steer,
 //! `a` is the handbrake, `b` turns the auto-steer on and off, `start` opens
 //! the delivery board, where the GPS's target is picked, the digit keys 1 to 4 pick the palette, 5 changes the
-//! vehicle, the small truck or the semi, 6 the cab's color, 7 pays into the
+//! vehicle, the small truck or the semi, 6 the cab's color, 7 opens the
 //! bank, 8 opens the map of the whole city, and 9 the
 //! garage.
 //!
@@ -40,6 +40,7 @@
 //! - [`view`]: what a player sees: the city round their truck, and the HUD.
 //! - [`street`]: the street screen of step 1, the reference for the look.
 
+pub mod bank;
 pub mod board;
 pub mod city;
 pub mod collide;
@@ -63,6 +64,7 @@ use std::f32::consts::{PI, TAU};
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use bank::{BankTuning, Built};
 use city::{CELL, City, SiteId, SiteKind};
 use driver::DriverTuning;
 use garage::{GarageTuning, Item, Part};
@@ -121,6 +123,8 @@ pub struct Tuning {
     pub garage: GarageTuning,
     #[serde(default = "added_looks")]
     pub looks: LooksTuning,
+    #[serde(default = "added_bank")]
+    pub bank: BankTuning,
     pub traffic: TrafficTuning,
     pub world: WorldTuning,
     pub camera: CameraTuning,
@@ -135,6 +139,7 @@ pub(crate) struct Added {
     pub(crate) loads: goods::AddedLoads,
     garage: GarageTuning,
     looks: LooksTuning,
+    bank: BankTuning,
 }
 
 impl Added {
@@ -153,6 +158,10 @@ fn added_garage() -> GarageTuning {
 
 fn added_looks() -> LooksTuning {
     Added::read().looks
+}
+
+fn added_bank() -> BankTuning {
+    Added::read().bank
 }
 
 /// How the view follows the truck, the `[camera]` table of `tuning.toml`.
@@ -221,6 +230,9 @@ pub enum Event {
     Bought { member: u8, item: Item, price: u32, money: u32 },
     /// The player paid into the bank, which now has this much.
     Gave { member: u8, money: u32, bank: u32 },
+    /// The player bought the pickup this level with `price` of the bank's
+    /// money, and `bank` is left.
+    Upgraded { member: u8, site: SiteId, level: u8, price: u32, bank: u32 },
 }
 
 /// The whole state of the game.
@@ -239,6 +251,8 @@ pub struct World {
     pub goods: Goods,
     /// The money everyone paid into the bank.
     pub bank: u32,
+    /// The last thing the bank bought this session, which no save has.
+    pub built: Option<Built>,
     /// The cars round those who are in.
     pub traffic: Traffic,
 }
@@ -275,6 +289,7 @@ impl World {
             seats: Default::default(),
             goods,
             bank: 0,
+            built: None,
             traffic: Traffic::new(seed),
             rng,
             style: tuning.style,
@@ -400,7 +415,7 @@ impl World {
         let share = if bot { self.tuning.world.bot_pay } else { 1.0 };
         let member = at as u8 + 1;
         let player = &mut self.players[at];
-        let handled = self.goods.handle(&self.city, site, &player.truck, &mut player.haul, share, &self.tuning.loads);
+        let handled = self.goods.handle(&self.city, site, &player.truck, &mut player.haul, share, &self.tuning);
         let next = match handled {
             None => return,
             Some(Handled::PickedUp(load)) => {
@@ -511,10 +526,12 @@ impl World {
     fn press(&mut self, seat: usize, at: usize, input: &Input, events: &mut Vec<Event>) {
         let member = at as u8 + 1;
         let pressed = input.newly_pressed(&self.seats[seat].prev_input);
-        // While the board or the garage is open its rows have the digits, and
-        // Up and Down.
+        // While the board, the garage or the bank is open its rows have the
+        // digits, and Up and Down. The key of one closes the others.
         let was_open = self.seats[seat].in_menu();
-        if self.seats[seat].garage.is_some() || pressed.digit(9) {
+        if pressed.digit(7) || (self.seats[seat].bank.is_some() && !pressed.digit(9)) {
+            self.press_bank(seat, at, &pressed, events);
+        } else if self.seats[seat].garage.is_some() || pressed.digit(9) {
             self.press_garage(seat, at, &pressed, events);
         } else {
             self.press_board(seat, at, &pressed, events);
@@ -523,16 +540,6 @@ impl World {
             self.press_looks(seat, at, &pressed, events);
         }
         let menu = was_open || self.seats[seat].in_menu();
-        if pressed.digit(7) && self.is_shared() {
-            let player = &mut self.players[at];
-            let money = player.haul.money.min(self.tuning.world.gift);
-            if money > 0 {
-                player.haul.money -= money;
-                player.given = player.given.saturating_add(money);
-                self.bank = self.bank.saturating_add(money);
-                events.push(Event::Gave { member, money, bank: self.bank });
-            }
-        }
         if pressed.digit(8) {
             self.seats[seat].map = !self.seats[seat].map;
         }
@@ -572,7 +579,7 @@ impl World {
     }
 
     /// What player `at` drives by, of the `input` of their seat: while the
-    /// board or the garage is open Up and Down move its mark and not the truck.
+    /// board, the garage or the bank is open Up and Down move its mark and not the truck.
     fn wheel(&self, at: usize, input: Input) -> Input {
         let open = self.seat_of(at).is_some_and(|seat| self.seats[seat].in_menu());
         Input {
@@ -757,7 +764,7 @@ impl Game for World {
     }
 
     fn saves(event: &Event) -> bool {
-        matches!(event, Event::Delivered { .. } | Event::Bought { .. })
+        matches!(event, Event::Delivered { .. } | Event::Bought { .. } | Event::Upgraded { .. })
     }
 
     /// Everything but the cars and who is in which seat.
@@ -852,6 +859,7 @@ impl Game for World {
             goals.reach("first_pickup", player.haul.pickups > 0);
             goals.reach("first_delivery", player.haul.deliveries > 0);
             goals.reach("first_part", player.garage.engine + player.garage.tires + player.garage.brakes > 0);
+            goals.reach("first_upgrade", self.goods.docks.iter().any(|dock| dock.level > 0));
             goals.reach("first_look", player.looks.paints | player.looks.stripes | player.looks.trims != 0);
         }
     }

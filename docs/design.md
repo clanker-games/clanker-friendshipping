@@ -26,7 +26,8 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - The garage, the owner's ask of 2026-12-22 and the first thing money buys, is built, 2026-12-22: the key 9 opens it, and it sells the semi and three levels each of engine, tires and brakes. "The garage: what was built" below has the rest. Released in v0.4. The prices are first guesses and wait on the owner.
 - The auto-steer backs up longer each time it has to in the same place, 2026-12-22: with better parts it could stay for good on the line between two cells outside RF 6. Of 60 deliveries at each drop-off, none stays now, at any level. A loaded semi parked off the road in a gap it only just fits, its way behind it, can still back into the same wall for good: 9 of 1200 such starts, none seen in play.
 - Looks to buy, the owner's ask of 2026-12-22, are built: paints, stripes and trailer designs in the garage's paint shop, which everyone sees. "Looks: what was built" below has the rest. Not released yet.
-- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then something for the bank to buy, step 9's stats panel, and sound.
+- The bank buys the pickups' levels, on the key 7: "The bank: what was built". Not released yet.
+- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then step 9's stats panel, and sound.
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
 ## Game overview
@@ -100,7 +101,7 @@ Currency has two jobs: personal cosmetics for trucks and trailers, and a shared 
 - **Cosmetics.** Currency buys visual upgrades for the player's truck and trailer: "Looks: what was built" below.
 - **Vehicles and parts.** Currency buys the semi and better parts too, since 2026-12-22: see "The garage: what was built".
 - **Currency cap.** Each player's bank account has a maximum balance.
-- **Shared bank.** Players contribute currency to a pool that buys new cities to deliver to.
+- **Shared bank.** Players contribute currency to a pool that buys new cities to deliver to. For now it buys levels for the pickups: "The bank: what was built" below.
 - **Other spending.** GPS routes and, if added, gas.
 
 | Board | What it tracks |
@@ -495,6 +496,18 @@ Built 2026-12-22, the owner's ask: more cab colors, stripes and trailer designs,
 - **Whose it is.** `Player::looks`, kept in the save, and their bot drives in it. A save of v0.4 has none and reads as nothing bought. A shared world made before has no `[looks]` and takes each build's.
 - **Tests:** `tests/looks.rs`, and `tests/players.rs` opens a save and a tuning v0.4 wrote.
 - **Not done:** the owner has not tuned the prices. A free teal or lilac cab's design nearly disappears on a container of a like color.
+
+## The bank: what was built
+
+Built 2026-12-22. The bank only collected money. The owner asked for something it buys, smaller than a second city.
+
+- **What it buys.** Each of the six pickups has three levels, at $3,000, $6,000 and $12,000 of the bank's money, $126,000 for all. A level makes every load from there pay 15% more, `[bank] better`, so 45% at the third, for everyone, for good, bots at their half. A load on its way when the level is bought pays it too.
+- **Why this.** It is a choice of a place on the map, with something to see there: a flag a level in the yard. A new pickup or a second city needs another map, which old worlds could not open. A bonus for a time leaves nothing behind.
+- **The prices** are from nine runs of 20 minutes on auto-steer: one player earns about $8,000 an hour, four about $29,000. If four give a third of it, the first level is theirs in about 20 minutes.
+- **How it works.** `src/bank.rs`. The key 7 opens and closes it and moves no money, where in v0.4 it paid in $100. Up, Down or a digit marks a pickup, and Enter buys its next level once the bank has the price, or else pays in $500 of the player's own. Anyone may buy: a line on every screen says for 6 seconds who bought what. For a second after a level nothing is bought or paid in, so two who press at once do not buy two.
+- **Whose it is.** `Dock::level`, in the save. A save of v0.4 has none, and its bank and what each gave are kept. A shared world made before has no `[bank]` and takes each build's.
+- **Tests:** `tests/bank.rs`, and `tests/rollback.rs` has two who buy on one step.
+- **Not done:** a vote or a limit on who may buy, an undo, and the GPS and the bots seeking the raised pickups: after a delivery they go to the nearest. The owner has not tuned the prices.
 
 ## Later phases
 

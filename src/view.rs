@@ -246,8 +246,8 @@ impl World {
     }
 
     /// The HUD: where the game is and the GPS at the top, the minimap at the
-    /// top right, the speed and the keys at the bottom, or the delivery board
-    /// or the garage in their place while it is open.
+    /// top right, the speed and the keys at the bottom, or the delivery board,
+    /// the garage or the bank in their place while it is open.
     fn draw_hud(&self, eyes: &Eyes, d: &mut DrawList) {
         let Eyes { at: me, seat, view, look, route } = eyes;
         let player = &self.players[*me];
@@ -293,6 +293,10 @@ impl World {
             self.city.draw_chart(d, look, &whole, *view, player.truck.pos, on_map, true);
             self.draw_others(eyes, &whole, d);
         }
+        if let Some(note) = self.built_note(*me) {
+            let at = vec2((Self::CANVAS_SIZE.0 as f32 - label_width(&note, HUD_SCALE)) / 2.0, HUD_MARGIN + (label_height(HUD_SCALE) + 8.0) * 3.0);
+            label(d, at, &note, HUD_SCALE, ink, paper, 32);
+        }
         if self.seats[*seat].board.is_some() {
             self.draw_board(*seat, *me, look, d);
             return;
@@ -301,18 +305,19 @@ impl World {
             self.draw_garage(marked, *me, look, d);
             return;
         }
+        if let Some(marked) = self.seats[*seat].bank {
+            self.draw_bank_panel(marked, *me, look, d);
+            return;
+        }
         if shared {
             self.draw_bank(eyes, d);
         }
         let speed = format!("{:3.0}", player.truck.speed());
         let bottom = height - HUD_MARGIN - label_height(SPEED_SCALE);
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
-        // The bank is for a world with more than one in it.
-        let (driving, screens) = if shared {
-            ("Z BRAKE X AUTO", "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE")
-        } else {
-            ("ARROWS Z BRAKE X AUTO", "ENTER LOADS 1-6 LOOKS 8 MAP 9 GARAGE")
-        };
+        // In a world of several the label at the right leaves less room.
+        let driving = if shared { "Z BRAKE X AUTO" } else { "ARROWS Z BRAKE X AUTO" };
+        let screens = "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE";
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),
             height - HUD_MARGIN - label_height(HUD_SCALE),
@@ -335,7 +340,7 @@ impl World {
             label(d, at, "EMPTY - LOAD AT A DF", HUD_SCALE, palette.ink, palette.ink_text, 8);
             return;
         };
-        let pays = (player.target).and_then(|target| goods::pay(&self.city, &load, target, player.truck.rig.vehicle(), &self.tuning.loads));
+        let pays = (player.target).and_then(|target| self.goods.pay(&self.city, &load, target, player.truck.rig.vehicle(), &self.tuning));
         let text = match pays {
             Some(pay) => format!("LOAD {} - ${pay}", load.label()),
             None => format!("LOAD {}", load.label()),

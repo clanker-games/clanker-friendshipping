@@ -48,9 +48,11 @@ fn held(seat: u32, frame: u64) -> Input {
         a: frame % 90 < 12,
         digit_5: frame % 131 == own,
         digit_6: looks,
+        // Two open the bank and press on one step.
+        digit_7: own < 4 && matches!(frame, 760 | 790),
         // Opens the garage, buys what is marked, and closes it.
         digit_9: frame % 211 == own || frame % 211 == own + 9,
-        start: frame % 211 == own + 5,
+        start: frame % 211 == own + 5 || (own < 4 && frame == 770),
         ..Input::NONE
     }
 }
@@ -123,6 +125,7 @@ fn played(end: u64) -> Vec<Client> {
     tuning.garage.semi = 0;
     tuning.garage.engine = [0; 3];
     tuning.looks.lime.price = 0;
+    tuning.bank.level = [0; 3];
     let hub = PacketHub::new(SEATS as u32, 11, (2, 6), 100);
     let mut clients: Vec<Client> = (0..SEATS as u32).map(|seat| Client::new(&hub, seat, &tuning)).collect();
     for _ in 0..end * 4 {
@@ -163,7 +166,10 @@ fn eight_members_who_guess_each_other_wrong_end_in_the_world_sim_gives() {
         assert!(player.distance > 200.0, "member {member} drove {}", player.distance);
         if seat % 2 == 1 {
             assert!(player.garage.semi && player.garage.engine > 0, "member {member} has {:?}", player.garage);
+            assert_eq!(player.looks.paints, 1, "member {member} has a paint");
         }
     }
+    // Two pressed on one step in the bank, and it bought one level.
+    assert_eq!(world.goods.docks.iter().map(|dock| u32::from(dock.level)).sum::<u32>(), 1);
     assert_eq!(world.here().len(), SEATS);
 }

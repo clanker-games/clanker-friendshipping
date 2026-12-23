@@ -156,6 +156,13 @@ tires = [500, 1200, 2500]   # grip, how long a turn holds before a drift, and th
 brakes = [500, 1200, 2500]  # the brake and the handbrake
 better = 0.05               # the share a level adds, so 15% at the third
 
+# The bank, which the key 7 opens: what everyone pays into it buys the pickups
+# levels. A level is for everyone, and for good.
+[bank]
+level = [3000, 6000, 12000] # what each level of a pickup costs, the first first
+better = 0.15               # the share a level adds to the pay of every load from there, so 45% at the third
+pay_in = 500                # money a player pays in at a time
+
 # Looks, on the garage's pages. A paint is three tones, the same in every
 # palette and far from every goods color: the cab's roof, a semi's sleeper and
 # its fenders. A stripe and a trailer design have a price alone; their shapes
@@ -196,7 +203,7 @@ trip_max = 30             # and the most
 [world]
 bot_pay = 0.5             # a delivery by the bot of a player who is away pays this share
 bot_sites = 4             # a bot's next pickup is one of this many nearest that have a load
-gift = 100                # money the key 7 pays into the bank at a time
+gift = 100                # what the key 7 paid into the bank at a time in v0.4; now it is [bank] pay_in
 
 # How the view follows the truck.
 [camera]

@@ -1,5 +1,5 @@
 //! A panel over the bottom of the screen with a title, columns and rows, one
-//! of them marked: the delivery board and the garage.
+//! of them marked: the delivery board, the garage and the bank.
 
 use engine::prelude::*;
 

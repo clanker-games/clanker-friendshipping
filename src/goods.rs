@@ -15,11 +15,12 @@
 use engine::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::Added;
+use crate::bank::LEVELS;
 use crate::city::{City, SiteId, SiteKind};
 use crate::look::{Freight, Look, grow, shift};
 use crate::palette::Family;
 use crate::truck::{Truck, Vehicle};
+use crate::{Added, Tuning};
 
 /// How the goods come and pay, the `[loads]` table of `tuning.toml`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -148,6 +149,9 @@ pub struct Dock {
     pub site: SiteId,
     pub load: Option<Load>,
     pub restock: u32,
+    /// How often the bank raised it: `crate::bank`. Saves of v0.4 have none.
+    #[serde(default)]
+    pub level: u8,
 }
 
 /// What a truck did in a yard this step.
@@ -205,6 +209,7 @@ impl Goods {
                 site,
                 load: Some(load),
                 restock: 0,
+                level: 0,
             });
         }
         goods
@@ -229,6 +234,18 @@ impl Goods {
     /// The dock of a pickup.
     pub fn dock(&self, site: SiteId) -> Option<&Dock> {
         self.docks.iter().find(|dock| dock.site == site)
+    }
+
+    /// The level of the pickup `site`.
+    pub fn level(&self, site: SiteId) -> u8 {
+        self.dock(site).map_or(0, |dock| dock.level)
+    }
+
+    /// What a load pays at `at` with the level of the pickup it is from, as
+    /// [`pay`] has it, rounded once.
+    pub fn pay(&self, city: &City, load: &Load, at: SiteId, vehicle: Vehicle, tuning: &Tuning) -> Option<u32> {
+        let times = tuning.bank.times(self.level(load.from));
+        worth(city, load, at, vehicle, &tuning.loads).map(|worth| dollars(worth * times))
     }
 
     /// A step of the docks: each load there has waited a step more, the steps
@@ -256,21 +273,21 @@ impl Goods {
 
     /// Loads or unloads a truck that is in the yard of `site` and slow enough,
     /// `haul` its player's. A delivery pays `share` of the full pay.
-    pub fn handle(&mut self, city: &City, site: SiteId, truck: &Truck, haul: &mut Haul, share: f32, tuning: &LoadTuning) -> Option<Handled> {
-        if truck.speed() >= tuning.load_speed {
+    pub fn handle(&mut self, city: &City, site: SiteId, truck: &Truck, haul: &mut Haul, share: f32, tuning: &Tuning) -> Option<Handled> {
+        if truck.speed() >= tuning.loads.load_speed {
             return None;
         }
         match (site.kind, haul.cargo) {
             (SiteKind::Pickup, None) => {
                 let at = self.docks.iter().position(|dock| dock.site == site)?;
                 let load = self.docks[at].load.take()?;
-                self.docks[at].restock = steps(tuning.restock);
+                self.docks[at].restock = steps(tuning.loads.restock);
                 haul.cargo = Some(load);
                 haul.pickups += 1;
                 Some(Handled::PickedUp(load))
             }
             (SiteKind::Dropoff, Some(load)) => {
-                let pay = (pay(city, &load, site, truck.rig.vehicle(), tuning)? as f32 * share).round() as u32;
+                let pay = (self.pay(city, &load, site, truck.rig.vehicle(), tuning)? as f32 * share).round() as u32;
                 haul.cargo = None;
                 haul.money = haul.money.saturating_add(pay);
                 haul.earned = haul.earned.saturating_add(pay);
@@ -295,6 +312,9 @@ impl Goods {
         }
         let mut ids = Vec::new();
         for dock in &self.docks {
+            if usize::from(dock.level) > LEVELS {
+                return Err(format!("{} is at level {}, past the most, {LEVELS}", dock.site.label(), dock.level));
+            }
             if let Some(load) = dock.load {
                 if load.from != dock.site {
                     return Err(format!("load {} waits at {} but was made at {}", load.id, dock.site.label(), load.from.label()));
@@ -344,8 +364,19 @@ impl Goods {
 
 /// What a load pays at the drop-off `at`, or `None` if `at` does not take it
 /// or no road joins the two: `base × L × m_type × m_vehicle × (1 + r) × (1 + n)`,
-/// rounded, for one who drives `vehicle`.
+/// rounded, for one who drives `vehicle`. [`Goods::pay`] has the level of the
+/// load's pickup in it too, which is what a player is paid.
 pub fn pay(city: &City, load: &Load, at: SiteId, vehicle: Vehicle, tuning: &LoadTuning) -> Option<u32> {
+    worth(city, load, at, vehicle, tuning).map(dollars)
+}
+
+/// Whole dollars.
+fn dollars(worth: f32) -> u32 {
+    worth.round().max(0.0) as u32
+}
+
+/// [`pay`] before it is rounded.
+fn worth(city: &City, load: &Load, at: SiteId, vehicle: Vehicle, tuning: &LoadTuning) -> Option<f32> {
     if !load.goes_to(at) {
         return None;
     }
@@ -358,8 +389,7 @@ pub fn pay(city: &City, load: &Load, at: SiteId, vehicle: Vehicle, tuning: &Load
         Vehicle::Truck => 1.0,
         Vehicle::Semi => tuning.semi_pay,
     };
-    let pay = tuning.base * cells as f32 * kind * hauled * (1.0 + load.rarity) * (1.0 + neglect(load, tuning));
-    Some(pay.round().max(0.0) as u32)
+    Some(tuning.base * cells as f32 * kind * hauled * (1.0 + load.rarity) * (1.0 + neglect(load, tuning)))
 }
 
 /// The neglect bonus of a load, `n`: nothing for the first `neglect_after`
@@ -436,6 +466,17 @@ impl Look<'_> {
             d.round_rect(at, 0.0, p.shadow).tag(kind, id);
         }
     }
+
+    /// The flag of a level the bank bought, its pole's foot on `foot`, tagged
+    /// `flag:id`.
+    pub fn flag(&self, d: &mut DrawList, foot: Vec2, id: u32) {
+        let p = self.palette;
+        let top = foot - vec2(0.0, 18.0);
+        d.stroke(&[foot, foot + vec2(-5.0, 5.0)], 2.0, p.shadow).tag("flag", id);
+        d.stroke(&[foot, top], 2.0, p.ink).tag("flag", id);
+        let cloth = [top, top + vec2(10.0, 4.5), top + vec2(0.0, 9.0)];
+        d.polygon(&cloth, p.pickup).tag("flag", id);
+    }
 }
 
 /// The crates waiting at the pickups, and each drop-off's own crate on its
@@ -452,6 +493,11 @@ pub fn draw(d: &mut DrawList, look: &Look, city: &City, goods: &Goods, view: Rec
                 look.load_crate(d, center, BADGE, color, ("rf_badge", site.number));
             }
             SiteKind::Pickup => {
+                // A flag a level, in the yard's top-left corner.
+                for level in 0..goods.level(site.id()) {
+                    let foot = site.yard.pos() + vec2(12.0 + f32::from(level) * 14.0, 26.0);
+                    look.flag(d, foot, site.number);
+                }
                 if let Some(load) = goods.dock(site.id()).and_then(|dock| dock.load) {
                     look.load_crate(d, center, CRATE, load_color(look, &load), ("load", load.id));
                 }

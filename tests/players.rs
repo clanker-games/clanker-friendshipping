@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use engine::prelude::*;
 use friendshipping::city::{CELL, City};
 use friendshipping::garage::Garage;
-use friendshipping::goods::Haul;
 use friendshipping::looks::Looks;
 use friendshipping::palette::Family;
 use friendshipping::players::{MEMBERS, SEATS};
@@ -65,7 +64,7 @@ fn alone_the_other_seats_are_empty_until_they_hold_something() {
     let mut inputs = vec![Input::NONE; SEATS];
     step(&mut world, &inputs);
     assert_eq!(world.here(), [0]);
-    assert!(!texts(&world, 0).iter().any(|text| text.contains("BANK")), "no bank alone");
+    assert!(!texts(&world, 0).iter().any(|text| text.contains("BANK $")), "nor a count of players");
     inputs[2].up = true;
     step(&mut world, &inputs);
     assert_eq!(world.here(), [0, 2]);
@@ -210,23 +209,6 @@ fn no_bot_drives_while_no_one_is_in_it_but_the_others_name_it_one() {
     assert!(shown.contains(&"TRUCK 1 - 1 PLAYER - BANK $0".to_string()), "{shown:?}");
 }
 
-#[test]
-fn key_7_pays_into_the_bank_what_the_player_has() {
-    let mut world = World::new(1, Tuning::default());
-    let mut inputs = seated(&[1, 2]);
-    step(&mut world, &inputs);
-    world.players[1].haul = Haul { money: 130, earned: 130, ..Haul::default() };
-    let mut gifts = Vec::new();
-    for _ in 0..3 {
-        inputs[1].digit_7 = true;
-        gifts.extend(step(&mut world, &inputs));
-        inputs[1].digit_7 = false;
-        step(&mut world, &inputs);
-    }
-    assert_eq!(gifts, [Event::Gave { member: 2, money: 100, bank: 100 }, Event::Gave { member: 2, money: 30, bank: 130 }]);
-    assert_eq!((world.players[1].haul.money, world.players[1].given, world.bank), (0, 130, 130));
-}
-
 /// Eight hands on the keys at random, who come and go and change seats.
 struct Crowd {
     rng: Rng,
@@ -274,6 +256,7 @@ fn a_crowd_that_comes_and_goes_breaks_nothing_and_runs_the_same_twice() {
             scope.spawn(move || {
                 let run = |checks: bool| {
                     let mut world = World::new(seed, Tuning::default());
+                    world.bank = 5000;
                     for player in &mut world.players {
                         player.haul.money = 9000;
                     }
@@ -291,12 +274,12 @@ fn a_crowd_that_comes_and_goes_breaks_nothing_and_runs_the_same_twice() {
                 assert!(once == again, "seed {seed} differs");
                 assert!(once.here().len() > 8, "a crowd: {}", once.here().len());
                 assert!(once.players.iter().any(|player| player.garage != Garage::default()), "someone bought something");
-                once.players.iter().any(|player| player.looks != Looks::default())
+                (once.players.iter().any(|player| player.looks != Looks::default()), once.goods.docks.iter().any(|dock| dock.level > 0))
             })
         });
         runs.map(|run| run.join().expect("a run"))
     });
-    assert!(looks.contains(&true), "and someone a look");
+    assert!(looks.iter().any(|run| run.0) && looks.iter().any(|run| run.1), "a look, and a level: {looks:?}");
 }
 
 #[test]
@@ -345,7 +328,7 @@ fn a_shared_world_made_in_v0_3_opens_with_its_own_tuning_and_what_came_since() {
     };
     assert_eq!(added(&old), added(&new));
     assert!(added(&old).iter().all(|&number| number > 0.0));
-    assert_eq!(old.looks, new.looks);
+    assert_eq!((&old.looks, &old.bank), (&new.looks, &new.bank));
 
     let mut world = World::new(1, old);
     for _ in 0..600 {
@@ -357,7 +340,7 @@ fn a_shared_world_made_in_v0_3_opens_with_its_own_tuning_and_what_came_since() {
 #[test]
 fn a_world_of_v0_4_opens_with_everything_everyone_had() {
     let old: Tuning = parse_tuning(TUNING_V0_4).expect("v0.4's tuning");
-    assert_eq!(old.looks, Tuning::default().looks);
+    assert_eq!((&old.looks, &old.bank), (&Tuning::default().looks, &Tuning::default().bank));
     let save = read_save::<World>(SAVE_V0_4).expect("a save");
     let mut world = load_save::<World>(1, old, &save).expect("it loads");
     world.check_invariants().expect("a sound world");
@@ -368,6 +351,7 @@ fn a_world_of_v0_4_opens_with_everything_everyone_had() {
     assert_eq!(world.players[0].garage, parts);
     // And nothing of what came since.
     assert!(world.players.iter().all(|player| player.looks == Looks::default()));
+    assert!(world.goods.docks.iter().all(|dock| dock.level == 0));
     for _ in 0..600 {
         world.step_players(&seated(&[1, 2]), &mut Vec::new());
         world.check_invariants().expect("a sound world");

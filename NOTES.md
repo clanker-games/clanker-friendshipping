@@ -12,10 +12,12 @@ v0.3, dated today, and commits nothing. -->
 ## Gameplay
 
 - Looks to buy: 6 in the garage opens the paint shop, with five colors for the cab, five stripes over it and five designs for the trailer. What you mark shows on your truck before you pay, and everyone sees what you wear, on your bot too.
+- The bank buys something: three levels for each pickup. A level makes every load from there pay 15% more, for everyone and for good.
 
 ## Interface
 
 - 6 turns the cab through the colors you bought too.
+- 7 opens the bank, alone too, and no longer pays by itself: pick a pickup and press Enter to pay in $500, or to buy its next level once the bank has the money.
 
 ## Fixes
 

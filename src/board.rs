@@ -13,6 +13,7 @@
 
 use engine::prelude::*;
 
+use crate::bank;
 use crate::city::{CELL, SiteId};
 use crate::goods::{self, Load};
 use crate::look::Look;
@@ -58,7 +59,7 @@ impl World {
         let player = &self.players[at];
         let truck = &player.truck;
         let vehicle = truck.rig.vehicle();
-        let tuning = &self.tuning.loads;
+        let tuning = &self.tuning;
         let dropoffs = goods::dropoffs(&self.city);
         (self.board_sites(at).into_iter())
             .map(|site| {
@@ -68,7 +69,7 @@ impl World {
                         site,
                         load: Some(load),
                         restock: 0,
-                        pay: goods::pay(&self.city, &load, site, vehicle, tuning).map(|pay| (pay, pay)),
+                        pay: self.goods.pay(&self.city, &load, site, vehicle, tuning).map(|pay| (pay, pay)),
                         cells: away.map(|cells| (cells, cells)),
                     };
                 }
@@ -76,7 +77,7 @@ impl World {
                 let load = dock.and_then(|dock| dock.load);
                 let ways: Vec<(u32, u32)> = (load.iter())
                     .flat_map(|load| dropoffs.iter().map(move |&to| (load, to)))
-                    .filter_map(|(load, to)| Some((goods::pay(&self.city, load, to, vehicle, tuning)?, self.city.route_length(site, to)?)))
+                    .filter_map(|(load, to)| Some((self.goods.pay(&self.city, load, to, vehicle, tuning)?, self.city.route_length(site, to)?)))
                     .collect();
                 let cells = span(ways.iter().map(|way| way.1));
                 Row {
@@ -180,9 +181,11 @@ impl World {
             return vec![site, pay, cells, time];
         }
         let to = load.to.map_or_else(|| "ANY RF".to_string(), SiteId::label);
-        let bonus = match (goods::neglect(load, &self.tuning.loads) * 100.0).round() as u32 {
-            0 => String::new(),
-            percent => format!("+{percent}%"),
+        // The wait's and the pickup's level's together.
+        let times = (1.0 + goods::neglect(load, &self.tuning.loads)) * self.tuning.bank.times(self.goods.level(load.from));
+        let bonus = match bank::more(times) {
+            none if none == "+0%" => String::new(),
+            more => more,
         };
         vec![site, to, pay, bonus, cells, time]
     }

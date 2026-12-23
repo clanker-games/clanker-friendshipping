@@ -42,7 +42,8 @@ pub struct WorldTuning {
     pub bot_pay: f32,
     /// A bot's next pickup is one of this many nearest that have a load.
     pub bot_sites: u32,
-    /// The money the key 7 pays into the bank at a time.
+    /// The money the key 7 paid into the bank at a time in v0.4. Nothing reads
+    /// it now, `[bank] pay_in` is in its place, but old worlds have it.
     pub gift: u32,
 }
 
@@ -174,9 +175,11 @@ pub struct Seat {
     pub prev_input: Input,
     /// The site marked on the delivery board, while it is open.
     pub board: Option<SiteId>,
-    /// The row marked in the garage, while it is open. The board is not open
-    /// then.
+    /// The row marked in the garage, while it is open.
     pub garage: Option<Item>,
+    /// The pickup marked in the bank, while it is open. Of the board, the
+    /// garage and the bank one at most is.
+    pub bank: Option<SiteId>,
     /// Whether the map of the whole city is open: `8` opens and closes it.
     pub map: bool,
 }
@@ -187,10 +190,10 @@ impl Seat {
         usize::from(self.member).checked_sub(1)
     }
 
-    /// Whether the board or the garage is open, which have Up, Down, `start`
+    /// Whether the board, the garage or the bank is open, which have Up, Down, `start`
     /// and the digits then.
     pub fn in_menu(&self) -> bool {
-        self.board.is_some() || self.garage.is_some()
+        self.board.is_some() || self.garage.is_some() || self.bank.is_some()
     }
 }
 
@@ -272,6 +275,7 @@ impl World {
             prev_input: input,
             board: None,
             garage: None,
+            bank: None,
             map: false,
         };
         self.seats[seat].camera = self.camera_target(at);

@@ -289,8 +289,8 @@ impl World {
     /// Opens the garage of seat `seat` with `item` marked, in place of the
     /// delivery board.
     pub(crate) fn open_garage(&mut self, seat: usize, item: Item) {
-        self.seats[seat].board = None;
-        self.seats[seat].garage = Some(item);
+        let seat = &mut self.seats[seat];
+        (seat.board, seat.bank, seat.garage) = (None, None, Some(item));
     }
 
     /// What `pressed` does to the garage of player `at`, in seat `seat`: the
