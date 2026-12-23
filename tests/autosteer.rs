@@ -179,6 +179,26 @@ fn in_a_narrow_street_with_the_way_behind_it_the_auto_steer_backs_round() {
     assert!(steps < 60 * 20, "{steps} steps");
 }
 
+/// Out of RF 6's yard a truck with better parts can come to rest on the line
+/// between two cells, where the route is ahead from one and behind from the
+/// other. It used to stay there, a step forward and a step back.
+#[test]
+fn on_the_line_where_the_route_turns_about_it_drives_on() {
+    let mut tuning = Tuning::default();
+    tuning.traffic.count = 0;
+    let mut world = World::new(1, tuning);
+    world.traffic.cars.clear();
+    world.players[0].garage = Garage { semi: false, engine: 3, tires: 3, brakes: 3 };
+    world.players[0].truck = Truck {
+        velocity: vec2(3.185, -2.79),
+        ..Truck::parked_as(Rig::Truck, vec2(21713.844, 21999.973), -0.724_570_6)
+    };
+    world.players[0].target = Some(SiteId::pickup(4));
+    let cells = world.route(0).expect("a route").cells.len() as u32;
+    let drive = auto_drive(&mut world, bound(cells));
+    assert!(drive.arrived, "at {:?} after {} steps", world.players[0].truck.pos, drive.steps);
+}
+
 #[test]
 fn facing_the_way_it_drives_to_the_yard_and_stops_there() {
     let mut world = town();

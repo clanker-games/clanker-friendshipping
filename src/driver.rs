@@ -53,7 +53,7 @@ pub struct DriverTuning {
 
 /// The auto-steer's own state between steps: what it is doing, and for how
 /// long it has not moved.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Driver {
     /// Steps left of backing up; 0 drives forward.
     pub backing: u32,
@@ -62,6 +62,9 @@ pub struct Driver {
     pub stuck: u32,
     /// Steps in a row it has stood still for a car in its way.
     pub blocked: u32,
+    /// Where it last had to back up round, and how many times it has there.
+    pub tried_at: Vec2,
+    pub tries: u32,
 }
 
 /// How near the end of its route the truck stops, in pixels.
@@ -76,6 +79,15 @@ const STRAIGHT: f32 = 0.95;
 
 /// Seconds it waits for a car in its way before it backs up.
 pub const BLOCKED: f32 = 3.0;
+
+/// How near the last place it backed up round is the same place, in pixels.
+const SAME_PLACE: f32 = 1.5 * CELL;
+
+/// Seconds longer it backs up at the least, for each time it has before in
+/// the same place. The route can turn about on the line between two cells,
+/// ahead from one and behind from the other, and a truck that left off as
+/// soon as its way was ahead again would stay on that line for good.
+const BACK_LONGER: f32 = 0.5;
 
 /// What a driver wants of a truck this step: a speed along the way it faces,
 /// and which way to steer, -1 left, 0 straight, 1 right.
@@ -134,8 +146,11 @@ impl Driver {
             self.stuck = if speed > -tuning.stuck_speed { self.stuck + 1 } else { 0 };
             // Backing up, the nose swings the other way from the wheel.
             let steer = if sin >= 0.0 { -1 } else { 1 };
-            if cos > 0.8 || self.stuck > stuck_steps {
-                *self = Driver::default();
+            let backed = tuning.back_up - self.backing as f32 * DT;
+            let enough = backed > self.tries.saturating_sub(1) as f32 * BACK_LONGER;
+            if (cos > 0.8 && enough) || self.stuck > stuck_steps {
+                self.backing = 0;
+                self.stuck = 0;
             } else {
                 return to_speed(truck, -tuning.back_speed.min(truck_tuning.max_reverse), steer);
             }
@@ -163,6 +178,8 @@ impl Driver {
             // Held up by a car for long, it backs up to let it by.
             self.blocked = if for_car < most && speed.abs() < tuning.stuck_speed { self.blocked + 1 } else { 0 };
             if self.blocked > (BLOCKED / DT) as u32 {
+                // A car is no reason to back up longer.
+                self.tries = 0;
                 self.back(tuning);
                 return to_speed(truck, 0.0, toward);
             }
@@ -172,21 +189,29 @@ impl Driver {
             }
         };
         if want.speed < tuning.stuck_speed && cos < 0.0 && speed.abs() < tuning.stuck_speed {
+            self.try_round(truck.pos);
             self.back(tuning);
             return to_speed(truck, 0.0, want.steer);
         }
         self.stuck = if want.speed >= tuning.stuck_speed && speed < tuning.stuck_speed { self.stuck + 1 } else { 0 };
         if self.stuck > stuck_steps {
+            self.try_round(truck.pos);
             self.back(tuning);
         }
         to_speed(truck, want.speed, want.steer)
     }
 
     fn back(&mut self, tuning: &DriverTuning) {
-        *self = Driver {
-            backing: (tuning.back_up / DT) as u32,
-            ..Driver::default()
-        };
+        self.backing = (tuning.back_up / DT) as u32;
+        self.stuck = 0;
+        self.blocked = 0;
+    }
+
+    /// Counts a time it backs up round at `pos`.
+    fn try_round(&mut self, pos: Vec2) {
+        let again = self.tries > 0 && (pos - self.tried_at).length() < SAME_PLACE;
+        self.tries = if again { self.tries + 1 } else { 1 };
+        self.tried_at = pos;
     }
 }
 
