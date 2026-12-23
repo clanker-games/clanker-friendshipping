@@ -29,6 +29,7 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - The bank buys the pickups' levels, on the key 7: "The bank: what was built". Released in v0.5.
 - Stats and leaderboards, step 9's panel, on the key 0: "Stats: what was built". Released in v0.5.
 - Sound, with a horn on H: "Sound: what was built". Released in v0.5; the owner has not said what they think of the engines.
+- An icon, `icon.png` drawn from `icon.svg`, a parcel with a heart, in the window and on the taskbar (the engine's A197), with the engine pinned at 1800b6a, 2026-12-22. The web build was started, driven and its garage opened on that engine. Released in v0.6.
 - Next: the owner and a friend play v0.5's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then the owner's word on the sounds.
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
