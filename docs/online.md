@@ -12,6 +12,7 @@ Until 2026-12-22 the world was one SpacetimeDB database that a module of the gam
 - **A member who is away** has a bot at the wheel while anyone else is in: the same auto-steer that `X` turns on, for `[world] bot_pay`, half, of the pay. After a delivery it picks one of the `bot_sites` nearest pickups with a load. A member who comes back has the truck where it is, the auto-steer off. While nobody is in, every truck stands still.
 - **The cars** are one list, each near someone who is in: `[traffic] count` round each, up to `most` in the city, shared out evenly. A car never comes where anyone looks, and stops for every truck. Trucks pass through each other.
 - **The bank** is `World::bank`, everyone's. The key 7 opens it, alone too, and Enter there pays in `[bank] pay_in` of the player's money or buys the marked pickup's next level with the bank's. Any member may buy. Seats press in order, and nothing more is bought or paid in for a second after a level is, so two who press at once buy one. The bank's label is there once a second member was ever in.
+- **The stats,** the key 0, rank what each member did themself. What their bot did is in the totals and in `Player::by_bot`, which the save keeps.
 - **Names.** The engine gives a game no player's name, so a truck is `TRUCK 3`, its member's number, with `(BOT)` while they are away. The match's own menu has the names.
 
 ## The save

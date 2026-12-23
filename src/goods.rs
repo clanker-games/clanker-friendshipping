@@ -493,9 +493,9 @@ pub fn draw(d: &mut DrawList, look: &Look, city: &City, goods: &Goods, view: Rec
                 look.load_crate(d, center, BADGE, color, ("rf_badge", site.number));
             }
             SiteKind::Pickup => {
-                // A flag a level, in the yard's top-left corner.
+                // A flag a level, in a row under the marker.
                 for level in 0..goods.level(site.id()) {
-                    let foot = site.yard.pos() + vec2(12.0 + f32::from(level) * 14.0, 26.0);
+                    let foot = center + vec2(f32::from(level) * 14.0 - 19.0, 56.0);
                     look.flag(d, foot, site.number);
                 }
                 if let Some(load) = goods.dock(site.id()).and_then(|dock| dock.load) {

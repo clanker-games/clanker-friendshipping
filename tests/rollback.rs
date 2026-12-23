@@ -33,6 +33,7 @@ fn held(seat: u32, frame: u64) -> Input {
             start: frame / 8 < own && frame % 8 < 4,
             b: (80..84).contains(&frame),
             digit_6: frame % 97 == own,
+            digit_0: frame % 61 == own,
             ..Input::NONE
         };
     }

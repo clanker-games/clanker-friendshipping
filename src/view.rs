@@ -247,7 +247,7 @@ impl World {
 
     /// The HUD: where the game is and the GPS at the top, the minimap at the
     /// top right, the speed and the keys at the bottom, or the delivery board,
-    /// the garage or the bank in their place while it is open.
+    /// the garage, the bank or the stats in their place while it is open.
     fn draw_hud(&self, eyes: &Eyes, d: &mut DrawList) {
         let Eyes { at: me, seat, view, look, route } = eyes;
         let player = &self.players[*me];
@@ -309,6 +309,10 @@ impl World {
             self.draw_bank_panel(marked, *me, look, d);
             return;
         }
+        if let Some(by) = self.seats[*seat].stats {
+            self.draw_stats(by, *me, look, d);
+            return;
+        }
         if shared {
             self.draw_bank(eyes, d);
         }
@@ -317,7 +321,7 @@ impl World {
         label(d, vec2(HUD_MARGIN, bottom), &speed, SPEED_SCALE, ink, paper, 2);
         // In a world of several the label at the right leaves less room.
         let driving = if shared { "Z BRAKE X AUTO" } else { "ARROWS Z BRAKE X AUTO" };
-        let screens = "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE";
+        let screens = "ENTER LOADS 1-6 LOOKS 7 BANK 8 MAP 9 GARAGE 0 STATS";
         let keys_at = vec2(
             HUD_MARGIN * 1.5 + label_width(&speed, SPEED_SCALE),
             height - HUD_MARGIN - label_height(HUD_SCALE),

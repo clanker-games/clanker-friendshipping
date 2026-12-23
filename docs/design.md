@@ -27,7 +27,8 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - The auto-steer backs up longer each time it has to in the same place, 2026-12-22: with better parts it could stay for good on the line between two cells outside RF 6. Of 60 deliveries at each drop-off, none stays now, at any level. A loaded semi parked off the road in a gap it only just fits, its way behind it, can still back into the same wall for good: 9 of 1200 such starts, none seen in play.
 - Looks to buy, the owner's ask of 2026-12-22, are built: paints, stripes and trailer designs in the garage's paint shop, which everyone sees. "Looks: what was built" below has the rest. Not released yet.
 - The bank buys the pickups' levels, on the key 7: "The bank: what was built". Not released yet.
-- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then step 9's stats panel, and sound.
+- Stats and leaderboards, step 9's panel, on the key 0: "Stats: what was built". Not released yet.
+- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then sound.
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
 ## Game overview
@@ -508,6 +509,17 @@ Built 2026-12-22. The bank only collected money. The owner asked for something i
 - **Whose it is.** `Dock::level`, in the save. A save of v0.4 has none, and its bank and what each gave are kept. A shared world made before has no `[bank]` and takes each build's.
 - **Tests:** `tests/bank.rs`, and `tests/rollback.rs` has two who buy on one step.
 - **Not done:** a vote or a limit on who may buy, an undo, and the GPS and the bots seeking the raised pickups: after a delivery they go to the nearest. The owner has not tuned the prices.
+
+## Stats: what was built
+
+Built 2026-12-22, the owner's ask and the panel of step 9: distance, earnings, and who gave the most to the bank.
+
+- **What it shows.** `src/stats.rs`. The key 0 opens a table of everyone who was ever in, by what they earned; 0 again sorts it by what they gave to the bank, again by miles, and again closes it. The player's own row is marked. A mile is 200 cells. One alone sees a row of their own, with their bumps.
+- **Bots are counted apart,** `Player::by_bot`, and no ranking has their part. In ten minutes a bot drove further than its neighbor on auto-steer and earned nearly as much, so a table of the totals would show who joined first. What a bot earned has a column of its own, +BOT. The auto-steer of one who is in counts as theirs.
+- **It is no menu:** the arrows still drive. Of it, the board, the garage, the bank and the map one is open, but for the map beside a menu.
+- **Whose it is.** By member, in the save. The counts themselves are v0.3's, so a world made then has its past in them, its bots' too, since that cannot be told apart later.
+- **Tests:** `tests/stats.rs`.
+- **Not done:** players' names, since the engine gives the game none; records by day; and a gamepad way in.
 
 ## Later phases
 

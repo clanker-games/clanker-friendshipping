@@ -10,6 +10,7 @@ use friendshipping::garage::Garage;
 use friendshipping::looks::Looks;
 use friendshipping::palette::Family;
 use friendshipping::players::{MEMBERS, SEATS};
+use friendshipping::stats::BotWork;
 use friendshipping::traffic::CAR_HALF;
 use friendshipping::{Event, Tuning, World};
 
@@ -231,7 +232,7 @@ impl Crowd {
             if input.away || !self.rng.chance(0.05) {
                 continue;
             }
-            match self.rng.index(14) {
+            match self.rng.index(15) {
                 0..=3 => input.up = !input.up,
                 4 => input.down = !input.down,
                 5 => input.left = !input.left,
@@ -242,6 +243,7 @@ impl Crowd {
                 10 => input.digit_7 = !input.digit_7,
                 11 => input.digit_9 = !input.digit_9,
                 12 => input.digit_6 = !input.digit_6,
+                13 => input.digit_0 = !input.digit_0,
                 _ => input.start = !input.start,
             }
         }
@@ -266,6 +268,10 @@ fn a_crowd_that_comes_and_goes_breaks_nothing_and_runs_the_same_twice() {
                         world.step_players(crowd.next(), &mut events);
                         if checks && let Err(error) = world.check_invariants() {
                             panic!("seed {seed}, step {at}: {error}");
+                        }
+                        for player in &world.players {
+                            let (all, bot) = (player.haul, player.by_bot);
+                            assert!(bot.earned <= all.earned && bot.deliveries <= all.deliveries && bot.distance <= player.distance);
                         }
                     }
                     world
@@ -352,6 +358,8 @@ fn a_world_of_v0_4_opens_with_everything_everyone_had() {
     // And nothing of what came since.
     assert!(world.players.iter().all(|player| player.looks == Looks::default()));
     assert!(world.goods.docks.iter().all(|dock| dock.level == 0));
+    assert!(world.players.iter().all(|player| player.by_bot == BotWork::default()));
+    assert_eq!(world.players[0].own_loads(), 1);
     for _ in 0..600 {
         world.step_players(&seated(&[1, 2]), &mut Vec::new());
         world.check_invariants().expect("a sound world");

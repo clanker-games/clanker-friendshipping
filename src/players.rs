@@ -22,6 +22,7 @@ use crate::garage::{Garage, Item};
 use crate::goods::{Haul, Paid};
 use crate::looks::Looks;
 use crate::palette::{Family, PaletteName};
+use crate::stats::{BotWork, Ranking};
 use crate::traffic::Watch;
 use crate::truck::{Rig, Skids, Truck, Vehicle};
 use crate::{Tuning, World};
@@ -70,6 +71,8 @@ pub struct Player {
     /// Pixels the truck has driven, and the bumps it has had.
     pub distance: f64,
     pub bumps: u32,
+    /// The part of those that their bot did while they were away.
+    pub by_bot: BotWork,
     /// The last delivery, for the HUD.
     pub paid: Option<Paid>,
     /// The auto-steer, while it drives the truck to the target: `b` turns it
@@ -101,6 +104,9 @@ pub struct KeptPlayer {
     target: Option<SiteId>,
     distance: f64,
     bumps: u32,
+    /// Saves of v0.4 have none: what the bots did by then counts as theirs.
+    #[serde(default)]
+    by_bot: BotWork,
 }
 
 impl Player {
@@ -122,6 +128,7 @@ impl Player {
             target,
             distance: 0.0,
             bumps: 0,
+            by_bot: BotWork::default(),
             paid: None,
             autosteer: None,
             waits_for: None,
@@ -143,6 +150,7 @@ impl Player {
             target: self.target,
             distance: self.distance,
             bumps: self.bumps,
+            by_bot: self.by_bot,
         }
     }
 
@@ -161,6 +169,7 @@ impl Player {
         self.target = kept.target;
         self.distance = kept.distance;
         self.bumps = kept.bumps;
+        self.by_bot = kept.by_bot;
     }
 }
 
@@ -180,6 +189,9 @@ pub struct Seat {
     /// The pickup marked in the bank, while it is open. Of the board, the
     /// garage and the bank one at most is.
     pub bank: Option<SiteId>,
+    /// What the stats are sorted by, while they are open. None of the others
+    /// is then, nor the map.
+    pub stats: Option<Ranking>,
     /// Whether the map of the whole city is open: `8` opens and closes it.
     pub map: bool,
 }
@@ -276,6 +288,7 @@ impl World {
             board: None,
             garage: None,
             bank: None,
+            stats: None,
             map: false,
         };
         self.seats[seat].camera = self.camera_target(at);

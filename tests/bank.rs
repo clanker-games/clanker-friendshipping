@@ -373,6 +373,7 @@ fn a_flag_a_level_stands_in_the_yard() {
     world.players[0].truck.pos = yard.center();
     world.players[0].haul.cargo = None;
     world.seats[0].camera = world.camera_target(0);
+    // Under the marker, so whoever loads there sees them.
     let flags = |world: &World| {
         let list = drawn(world, 0);
         assert_eq!(list.first_unscaled().map(|command| format!("{command:?}")), None);

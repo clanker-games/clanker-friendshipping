@@ -11,8 +11,8 @@
 //! `a` is the handbrake, `b` turns the auto-steer on and off, `start` opens
 //! the delivery board, where the GPS's target is picked, the digit keys 1 to 4 pick the palette, 5 changes the
 //! vehicle, the small truck or the semi, 6 the cab's color, 7 opens the
-//! bank, 8 opens the map of the whole city, and 9 the
-//! garage.
+//! bank, 8 opens the map of the whole city, 9 the
+//! garage, and 0 the stats.
 //!
 //! Up to eight play one world at once, of sixteen friends it may have, in a
 //! rollback match: `docs/worlds-plan.md`.
@@ -23,6 +23,7 @@
 //! - [`truck`]: how a truck drives, its one step from an `Input`, its rig, and
 //!   its skid marks.
 //! - [`collide`]: a turned box against a solid rectangle.
+//! - [`stats`]: who earned, gave and drove the most.
 //! - [`city`]: the city from its map: blocks, buildings, parks, sites, roads
 //!   and their lines, its districts, what is solid, and each site's distance
 //!   field.
@@ -54,6 +55,7 @@ pub mod palette;
 pub mod panel;
 pub mod players;
 pub mod route;
+pub mod stats;
 pub mod street;
 pub mod traffic;
 pub mod truck;
@@ -435,6 +437,10 @@ impl World {
                     pay,
                     tick: self.goods.tick,
                 });
+                if bot {
+                    player.by_bot.earned = player.by_bot.earned.saturating_add(pay);
+                    player.by_bot.deliveries += 1;
+                }
                 let money = player.haul.money;
                 self.fit_rig(at);
                 events.push(Event::Delivered {
@@ -543,6 +549,7 @@ impl World {
         if pressed.digit(8) {
             self.seats[seat].map = !self.seats[seat].map;
         }
+        self.press_stats(seat, &pressed);
         let player = &mut self.players[at];
         let takes_wheel = (!menu && (pressed.up || pressed.down)) || pressed.left || pressed.right || pressed.a;
         if pressed.b || (player.autosteer.is_some() && takes_wheel) {
@@ -593,6 +600,7 @@ impl World {
     /// wheel, by the auto-steer along `line`.
     fn drive(&mut self, at: usize, input: &Input, line: Option<&[Vec2]>, events: &mut Vec<Event>) {
         let mut truck = self.players[at].truck;
+        let bot = self.seat_of(at).is_none();
         let tuning = &self.driving(at);
         let mut waits_for = None;
         let mut autosteer = self.players[at].autosteer;
@@ -620,7 +628,11 @@ impl World {
             });
         }
         player.skids.mark(&truck, drove.a, tuning);
-        player.distance += f64::from((truck.pos - from).length());
+        let moved = f64::from((truck.pos - from).length());
+        player.distance += moved;
+        if bot {
+            player.by_bot.distance += moved;
+        }
         player.truck = truck;
         player.autosteer = autosteer;
         player.waits_for = waits_for;
