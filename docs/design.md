@@ -25,11 +25,11 @@ Written 2026-11-29 from the owner's design reference of 2026-11-28, which was dr
 - Step 7, the neglect bonus and the delivery board, is built, 2026-12-22: a load's pay rises while it waits, up to twice, and Enter opens a board of the loads, or with one on the truck the drop-offs, with pay, cells and time, where the GPS's next site is picked. "Step 7: what was built" below has the rest. Released in v0.4. Not all of the step's "done when" holds: a third of the routes are still under its 1 to 2 minutes, in the larger city too.
 - The garage, the owner's ask of 2026-12-22 and the first thing money buys, is built, 2026-12-22: the key 9 opens it, and it sells the semi and three levels each of engine, tires and brakes. "The garage: what was built" below has the rest. Released in v0.4. The prices are first guesses and wait on the owner.
 - The auto-steer backs up longer each time it has to in the same place, 2026-12-22: with better parts it could stay for good on the line between two cells outside RF 6. Of 60 deliveries at each drop-off, none stays now, at any level. A loaded semi parked off the road in a gap it only just fits, its way behind it, can still back into the same wall for good: 9 of 1200 such starts, none seen in play.
-- Looks to buy, the owner's ask of 2026-12-22, are built: paints, stripes and trailer designs in the garage's paint shop, which everyone sees. "Looks: what was built" below has the rest. Not released yet.
-- The bank buys the pickups' levels, on the key 7: "The bank: what was built". Not released yet.
-- Stats and leaderboards, step 9's panel, on the key 0: "Stats: what was built". Not released yet.
-- Sound, with a horn on H: "Sound: what was built". Not released yet, and the owner has not said what they think of the engines.
-- Next: the owner and a friend play v0.4's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then the owner's word on the sounds.
+- Looks to buy, the owner's ask of 2026-12-22, are built: paints, stripes and trailer designs in the garage's paint shop, which everyone sees. "Looks: what was built" below has the rest. Released in v0.5.
+- The bank buys the pickups' levels, on the key 7: "The bank: what was built". Released in v0.5.
+- Stats and leaderboards, step 9's panel, on the key 0: "Stats: what was built". Released in v0.5.
+- Sound, with a horn on H: "Sound: what was built". Released in v0.5; the owner has not said what they think of the engines.
+- Next: the owner and a friend play v0.5's shared world, the owner tunes the truck, the traffic, `[loads]`'s neglect and `[garage]`'s prices, and looks at the larger city; then the owner's word on the sounds.
 - "What changed from the first draft" at the end lists what this version changed, so the owner can check each change.
 
 ## Game overview
