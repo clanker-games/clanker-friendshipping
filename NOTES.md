@@ -13,9 +13,13 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
-- The menu Esc opens is a delivery slip, with your money, next stop, loads and miles beside it. Map and Stats open from it while the game is paused, and sound and controls are under Settings.
-
 ## Fixes
+
+# v0.9 · 2026-12-25
+
+## Interface
+
+- The menu Esc opens is a delivery slip, with your money, next stop, loads and miles beside it. Map and Stats open from it while the game is paused, and sound and controls are under Settings.
 
 # v0.8 · 2026-12-25
 
