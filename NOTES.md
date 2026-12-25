@@ -13,7 +13,11 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+- In a shared world, the menu has World: see who is a member and who is in now. Its owner and admins invite a friend, change what a member may do or remove somebody there, without leaving the game.
+
 ## Fixes
+
+- Somebody removed from a shared world while they play it is out at once. They could play on until they closed the game.
 
 # v0.7 · 2026-12-23
 
