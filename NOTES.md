@@ -13,6 +13,12 @@ v0.3, dated today, and commits nothing. -->
 
 ## Interface
 
+## Fixes
+
+# v0.8 · 2026-12-25
+
+## Interface
+
 - In a shared world, the menu has World: see who is a member and who is in now. Its owner and admins invite a friend, change what a member may do or remove somebody there, without leaving the game.
 
 ## Fixes
