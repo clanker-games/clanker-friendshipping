@@ -51,6 +51,7 @@ pub mod garage;
 pub mod goods;
 pub mod look;
 pub mod looks;
+pub mod menu;
 pub mod minimap;
 pub mod palette;
 pub mod panel;
@@ -685,6 +686,10 @@ impl Game for World {
     const JOIN_RUNNING: Joining = Joining::Friends;
     const SHARED_WORLDS: u32 = 3;
     const SAVE_ANYWHERE: bool = true;
+    /// The menu is a delivery slip, with the map and the stats as its pages:
+    /// `menu.rs`.
+    const MENU: MenuLook = menu::LOOK;
+    const PAGES: &'static [MenuPage] = menu::PAGES;
 
     /// Every file in `assets/`, by its path from that folder, embedded with
     /// `include_bytes!`. A test fails on a file there that this list leaves out.
@@ -779,6 +784,18 @@ impl Game for World {
 
     fn draw_seat(&self, seat: u32, d: &mut DrawList) {
         self.draw_player(seat as usize, d);
+    }
+
+    fn draw_menu(&self, seat: u32, menu: &MenuView, d: &mut DrawList) {
+        menu::draw(self, seat as usize, menu, d);
+    }
+
+    fn open_page(&mut self, seat: u32, page: &str) {
+        menu::open(self, seat as usize, page);
+    }
+
+    fn step_page(&mut self, seat: u32, page: &str, input: &Input, prev: &Input) -> PageStep {
+        menu::step(self, seat as usize, page, &input.newly_pressed(prev))
     }
 
     /// A start the new tuning changes is applied at once to those who are in,
