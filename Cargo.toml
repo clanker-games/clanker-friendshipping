@@ -37,8 +37,9 @@ serde = { version = "=1.0.230", features = ["derive"] }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-# The game builds fast and the engine runs fast. `sim` and `play` are glue, so they
-# build unoptimized.
+# The game builds fast and the engine runs fast. `sim` is glue, so it builds
+# unoptimized. `play` is not at 0: the window writes the whole state twice a second,
+# which then takes up to five times as long, and a large state stops the picture.
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"
@@ -50,7 +51,7 @@ opt-level = 3
 opt-level = 0
 
 [profile.dev.package.play]
-opt-level = 0
+opt-level = 1
 
 # The engine's commit this game is built with, which CI checks out beside it.
 # `cargo ship pin` writes it (A99).
